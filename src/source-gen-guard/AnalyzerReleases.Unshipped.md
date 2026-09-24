@@ -1,0 +1,10 @@
+; Unshipped analyzer release
+; https://github.com/dotnet/roslyn-analyzers/blob/main/src/Microsoft.CodeAnalysis.Analyzers/ReleaseTrackingAnalyzers.Help.md
+
+### New Rules
+
+Rule ID | Category | Severity | Notes
+--------|----------|----------|-------
+SGG0001 | SourceGenGuard | Error | Guarded method must be partial
+SGG0002 | SourceGenGuard | Error | Guard attribute incompatible with parameter type
+SGG0003 | SourceGenGuard | Warning | Guard attribute has no effect

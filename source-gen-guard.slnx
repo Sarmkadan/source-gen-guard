@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/source-gen-guard/source-gen-guard.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/source-gen-guard.Tests/source-gen-guard.Tests.csproj" />
+  </Folder>
+</Solution>

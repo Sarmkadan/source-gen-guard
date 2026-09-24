@@ -1,0 +1,39 @@
+using Microsoft.CodeAnalysis;
+
+namespace SourceGenGuard.Diagnostics
+{
+    /// <summary>
+    /// Diagnostic descriptors reported by the generator (ids <c>SGG0001</c>..).
+    /// </summary>
+    public static class GuardDiagnostics
+    {
+        private const string Category = "SourceGenGuard";
+
+        /// <summary>SGG0001: [Guarded] method is not declared partial.</summary>
+        public static readonly DiagnosticDescriptor MethodMustBePartial = new DiagnosticDescriptor(
+            id: "SGG0001",
+            title: "Guarded method must be partial",
+            messageFormat: "Method '{0}' is marked [Guarded] but is not declared partial",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        /// <summary>SGG0002: guard attribute applied to a parameter of incompatible type.</summary>
+        public static readonly DiagnosticDescriptor IncompatibleParameterType = new DiagnosticDescriptor(
+            id: "SGG0002",
+            title: "Guard attribute incompatible with parameter type",
+            messageFormat: "[{0}] cannot be applied to parameter '{1}' of type '{2}'",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        /// <summary>SGG0003: guard attribute on a parameter of a method without [Guarded].</summary>
+        public static readonly DiagnosticDescriptor GuardWithoutGuardedMethod = new DiagnosticDescriptor(
+            id: "SGG0003",
+            title: "Guard attribute has no effect",
+            messageFormat: "Parameter '{0}' has a guard attribute but its method is not marked [Guarded]",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
+    }
+}
