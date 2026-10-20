@@ -52,7 +52,17 @@ namespace SourceGenGuard.Model
         /// <inheritdoc />
         public bool Equals(GuardRule? other)
         {
-            throw new NotImplementedException();
+            if (other is null) return false;
+            if (ReferenceEquals(this, other)) return true;
+            if (ParameterName != other.ParameterName) return false;
+            if (ParameterType != other.ParameterType) return false;
+            if (Kind != other.Kind) return false;
+            if (Arguments.Count != other.Arguments.Count) return false;
+            for (int i = 0; i < Arguments.Count; i++)
+            {
+                if (Arguments[i] != other.Arguments[i]) return false;
+            }
+            return true;
         }
 
         /// <inheritdoc />
@@ -61,7 +71,17 @@ namespace SourceGenGuard.Model
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            throw new NotImplementedException();
+            unchecked
+            {
+                int hash = ParameterName.GetHashCode();
+                hash = (hash * 397) ^ ParameterType.GetHashCode();
+                hash = (hash * 397) ^ Kind.GetHashCode();
+                for (int i = 0; i < Arguments.Count; i++)
+                {
+                    hash = (hash * 397) ^ Arguments[i].GetHashCode();
+                }
+                return hash;
+            }
         }
     }
 
@@ -74,13 +94,23 @@ namespace SourceGenGuard.Model
         /// <summary>Initializes a new model.</summary>
         /// <param name="namespace">Containing namespace, or empty for global.</param>
         /// <param name="containingTypeName">Containing type name including generic arity.</param>
+        /// <param name="methodName">The simple name of the method.</param>
         /// <param name="methodSignature">Full partial method signature source text.</param>
+        /// <param name="parameterNames">All parameter names in declaration order.</param>
         /// <param name="rules">Validation rules for parameters.</param>
-        public GuardedMethodModel(string @namespace, string containingTypeName, string methodSignature, IReadOnlyList<GuardRule> rules)
+        public GuardedMethodModel(
+            string @namespace,
+            string containingTypeName,
+            string methodName,
+            string methodSignature,
+            IReadOnlyList<string> parameterNames,
+            IReadOnlyList<GuardRule> rules)
         {
             Namespace = @namespace;
             ContainingTypeName = containingTypeName;
+            MethodName = methodName;
             MethodSignature = methodSignature;
+            ParameterNames = parameterNames;
             Rules = rules;
         }
 
@@ -90,8 +120,14 @@ namespace SourceGenGuard.Model
         /// <summary>Gets the containing type name.</summary>
         public string ContainingTypeName { get; }
 
+        /// <summary>Gets the simple method name.</summary>
+        public string MethodName { get; }
+
         /// <summary>Gets the partial method signature.</summary>
         public string MethodSignature { get; }
+
+        /// <summary>Gets all parameter names in declaration order.</summary>
+        public IReadOnlyList<string> ParameterNames { get; }
 
         /// <summary>Gets the validation rules.</summary>
         public IReadOnlyList<GuardRule> Rules { get; }
@@ -99,7 +135,23 @@ namespace SourceGenGuard.Model
         /// <inheritdoc />
         public bool Equals(GuardedMethodModel? other)
         {
-            throw new NotImplementedException();
+            if (other is null) return false;
+            if (ReferenceEquals(this, other)) return true;
+            if (Namespace != other.Namespace) return false;
+            if (ContainingTypeName != other.ContainingTypeName) return false;
+            if (MethodName != other.MethodName) return false;
+            if (MethodSignature != other.MethodSignature) return false;
+            if (ParameterNames.Count != other.ParameterNames.Count) return false;
+            for (int i = 0; i < ParameterNames.Count; i++)
+            {
+                if (ParameterNames[i] != other.ParameterNames[i]) return false;
+            }
+            if (Rules.Count != other.Rules.Count) return false;
+            for (int i = 0; i < Rules.Count; i++)
+            {
+                if (!Rules[i].Equals(other.Rules[i])) return false;
+            }
+            return true;
         }
 
         /// <inheritdoc />
@@ -108,7 +160,18 @@ namespace SourceGenGuard.Model
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            throw new NotImplementedException();
+            unchecked
+            {
+                int hash = Namespace.GetHashCode();
+                hash = (hash * 397) ^ ContainingTypeName.GetHashCode();
+                hash = (hash * 397) ^ MethodName.GetHashCode();
+                hash = (hash * 397) ^ MethodSignature.GetHashCode();
+                for (int i = 0; i < Rules.Count; i++)
+                {
+                    hash = (hash * 397) ^ Rules[i].GetHashCode();
+                }
+                return hash;
+            }
         }
     }
 }

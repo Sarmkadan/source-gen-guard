@@ -1,4 +1,3 @@
-using System;
 using SourceGenGuard.Model;
 
 namespace SourceGenGuard.Emit
@@ -14,6 +13,7 @@ namespace SourceGenGuard.Emit
         /// </summary>
         /// <param name="model">Method model to emit.</param>
         /// <returns>C# source text.</returns>
+        /// <exception cref="System.ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
         string Emit(GuardedMethodModel model);
 
         /// <summary>
@@ -22,25 +22,7 @@ namespace SourceGenGuard.Emit
         /// </summary>
         /// <param name="rule">Rule to emit.</param>
         /// <returns>One or more C# statements.</returns>
+        /// <exception cref="System.ArgumentNullException"><paramref name="rule"/> is <see langword="null"/>.</exception>
         string EmitRule(GuardRule rule);
-    }
-
-    /// <summary>
-    /// Default <see cref="IGuardEmitter"/> that writes plain <c>if/throw</c> statements
-    /// using <see cref="ArgumentException"/> family exceptions.
-    /// </summary>
-    public sealed class ThrowingGuardEmitter : IGuardEmitter
-    {
-        /// <inheritdoc />
-        public string Emit(GuardedMethodModel model)
-        {
-            throw new NotImplementedException();
-        }
-
-        /// <inheritdoc />
-        public string EmitRule(GuardRule rule)
-        {
-            throw new NotImplementedException();
-        }
     }
 }

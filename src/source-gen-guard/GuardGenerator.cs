@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using SourceGenGuard.Diagnostics;
+using SourceGenGuard.Emit;
+using SourceGenGuard.Model;
 
 namespace SourceGenGuard
 {
@@ -22,6 +25,39 @@ namespace SourceGenGuard
         /// <inheritdoc />
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
+            // Post-init: inject the attribute source so consumers need no runtime reference.
+            context.RegisterPostInitializationOutput(static ctx =>
+            {
+                ctx.AddSource(AttributesHintName, AttributeSource.AttributeSourceText);
+            });
+
+            // --- Main pipeline: [Guarded] methods ---
+            var guardedMethods = context.SyntaxProvider
+                .ForAttributeWithMetadataName<GuardedMethodResult>(
+                    AttributeSource.GuardedAttributeMetadataName,
+                    predicate: static (node, _) => node is MethodDeclarationSyntax,
+                    transform: static (ctx, ct) => ExtractModel(ctx, ct))
+                .Where(static r => r.Model != null || r.Diagnostic != null);
+
+            context.RegisterSourceOutput(guardedMethods, static (spc, result) =>
+            {
+                if (result.Diagnostic != null)
+                {
+                    spc.ReportDiagnostic(
+                        Diagnostic.Create(result.Diagnostic.Descriptor, result.Diagnostic.Location,
+                            (object[])result.Diagnostic.MessageArgs));
+                    return;
+                }
+
+                if (result.Model != null)
+                {
+                    var emitter = new ThrowingGuardEmitter();
+                    string source = emitter.Emit(result.Model);
+                    string hintName = HintNameFactory.Create(result.Model);
+                    spc.AddSource(hintName, source);
+                }
+            });
+
             // --- SGG0003: orphan guard detection ---
             var notNullOrphans = RegisterOrphanProvider(context, AttributeSource.NotNullAttributeMetadataName, "OrphanGuards_NotNull");
             var notEmptyOrphans = RegisterOrphanProvider(context, AttributeSource.NotEmptyAttributeMetadataName, "OrphanGuards_NotEmpty");
@@ -42,6 +78,131 @@ namespace SourceGenGuard
                 ReportAll(spc, tuple.Left.Right, seen);
                 ReportAll(spc, tuple.Right, seen);
             });
+        }
+
+        private static GuardedMethodResult ExtractModel(
+            GeneratorAttributeSyntaxContext ctx,
+            CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (!(ctx.TargetSymbol is IMethodSymbol method))
+                return default;
+
+            // SGG0001: must be partial
+            if (!(ctx.TargetNode is MethodDeclarationSyntax methodSyntax) ||
+                !methodSyntax.Modifiers.Any(SyntaxKind.PartialKeyword))
+            {
+                return new GuardedMethodResult(null, new DiagnosticInfo(
+                    GuardDiagnostics.MethodMustBePartial,
+                    ctx.TargetNode.GetLocation(),
+                    method.Name));
+            }
+
+            string ns = method.ContainingType.ContainingNamespace != null &&
+                         !method.ContainingType.ContainingNamespace.IsGlobalNamespace
+                ? method.ContainingType.ContainingNamespace.ToDisplayString()
+                : "";
+
+            string typeName = method.ContainingType.Name;
+            if (method.ContainingType.TypeParameters.Length > 0)
+            {
+                typeName += "<";
+                for (int i = 0; i < method.ContainingType.TypeParameters.Length; i++)
+                {
+                    if (i > 0) typeName += ", ";
+                    typeName += method.ContainingType.TypeParameters[i].Name;
+                }
+                typeName += ">";
+            }
+
+            var rules = new List<GuardRule>();
+            var parameterNames = new List<string>();
+
+            foreach (var param in method.Parameters)
+            {
+                ct.ThrowIfCancellationRequested();
+                parameterNames.Add(param.Name);
+
+                foreach (var attr in param.GetAttributes())
+                {
+                    if (attr.AttributeClass is null) continue;
+                    string attrName = attr.AttributeClass.ToDisplayString();
+
+                    GuardKind? kind = null;
+                    var args = new List<string>();
+
+                    if (attrName == AttributeSource.NotNullAttributeMetadataName)
+                    {
+                        kind = GuardKind.NotNull;
+                    }
+                    else if (attrName == AttributeSource.NotEmptyAttributeMetadataName)
+                    {
+                        kind = GuardKind.NotEmpty;
+                    }
+                    else if (attrName == AttributeSource.PositiveAttributeMetadataName)
+                    {
+                        kind = GuardKind.Positive;
+                    }
+                    else if (attrName == AttributeSource.RangeAttributeMetadataName)
+                    {
+                        kind = GuardKind.Range;
+                        foreach (var ctorArg in attr.ConstructorArguments)
+                        {
+                            args.Add(ctorArg.Value?.ToString() ?? "0");
+                        }
+                    }
+
+                    if (kind.HasValue)
+                    {
+                        string paramType = param.Type.ToDisplayString(
+                            SymbolDisplayFormat.FullyQualifiedFormat);
+                        rules.Add(new GuardRule(param.Name, paramType, kind.Value, args));
+                    }
+                }
+            }
+
+            // Build the method signature text
+            string returnType = method.ReturnsVoid ? "void" : method.ReturnType.ToDisplayString(
+                SymbolDisplayFormat.MinimallyQualifiedFormat);
+
+            string signature = BuildSignature(methodSyntax, method, returnType);
+
+            var model = new GuardedMethodModel(
+                ns,
+                typeName,
+                method.Name,
+                signature,
+                parameterNames,
+                rules);
+
+            return new GuardedMethodResult(model, null);
+        }
+
+        private static string BuildSignature(MethodDeclarationSyntax syntax, IMethodSymbol method, string returnType)
+        {
+            var sb = new System.Text.StringBuilder();
+
+            foreach (var mod in syntax.Modifiers)
+            {
+                // Skip attributes-related tokens; keep access, partial, async, etc.
+                sb.Append(mod.Text).Append(' ');
+            }
+
+            sb.Append(returnType).Append(' ');
+            sb.Append(method.Name).Append('(');
+
+            for (int i = 0; i < method.Parameters.Length; i++)
+            {
+                if (i > 0) sb.Append(", ");
+                var p = method.Parameters[i];
+                sb.Append(p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat));
+                sb.Append(' ');
+                sb.Append(p.Name);
+            }
+
+            sb.Append(')');
+            return sb.ToString();
         }
 
         private static IncrementalValuesProvider<DiagnosticInfo> RegisterOrphanProvider(
@@ -76,6 +237,27 @@ namespace SourceGenGuard
                 spc.ReportDiagnostic(
                     Diagnostic.Create(info.Descriptor, info.Location, (object[])info.MessageArgs));
             }
+        }
+
+        /// <summary>
+        /// Result of extracting a guarded method: either a model or a diagnostic.
+        /// </summary>
+        private readonly struct GuardedMethodResult
+        {
+            /// <summary>Initializes a new result.</summary>
+            /// <param name="model">The extracted model, or null.</param>
+            /// <param name="diagnostic">The diagnostic to report, or null.</param>
+            public GuardedMethodResult(GuardedMethodModel? model, DiagnosticInfo? diagnostic)
+            {
+                Model = model;
+                Diagnostic = diagnostic;
+            }
+
+            /// <summary>Gets the extracted model.</summary>
+            public GuardedMethodModel? Model { get; }
+
+            /// <summary>Gets the diagnostic.</summary>
+            public DiagnosticInfo? Diagnostic { get; }
         }
     }
 }
