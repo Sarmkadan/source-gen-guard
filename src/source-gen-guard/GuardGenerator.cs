@@ -37,24 +37,39 @@ namespace SourceGenGuard
                     AttributeSource.GuardedAttributeMetadataName,
                     predicate: static (node, _) => node is MethodDeclarationSyntax,
                     transform: static (ctx, ct) => ExtractModel(ctx, ct))
-                .Where(static r => r.Model != null || r.Diagnostic != null);
+                .Where(static r => r.Model != null || r.Diagnostic != null)
+                .Collect();
 
-            context.RegisterSourceOutput(guardedMethods, static (spc, result) =>
+            context.RegisterSourceOutput(guardedMethods, static (spc, results) =>
             {
-                if (result.Diagnostic != null)
-                {
-                    spc.ReportDiagnostic(
-                        Diagnostic.Create(result.Diagnostic.Descriptor, result.Diagnostic.Location,
-                            (object[])result.Diagnostic.MessageArgs));
-                    return;
-                }
+                var emitter = new ThrowingGuardEmitter();
+                var hintNameCounts = new Dictionary<string, int>();
 
-                if (result.Model != null)
+                foreach (var result in results)
                 {
-                    var emitter = new ThrowingGuardEmitter();
-                    string source = emitter.Emit(result.Model);
-                    string hintName = HintNameFactory.Create(result.Model);
-                    spc.AddSource(hintName, source);
+                    if (result.Diagnostic != null)
+                    {
+                        spc.ReportDiagnostic(
+                            Diagnostic.Create(result.Diagnostic.Descriptor, result.Diagnostic.Location,
+                                (object[])result.Diagnostic.MessageArgs));
+                        continue;
+                    }
+
+                    if (result.Model != null)
+                    {
+                        string source = emitter.Emit(result.Model);
+                        string baseHintName = HintNameFactory.Create(result.Model);
+
+                        if (!hintNameCounts.TryGetValue(baseHintName, out int count))
+                            count = 0;
+
+                        string hintName = count == 0
+                            ? baseHintName
+                            : HintNameFactory.Create(result.Model, count);
+
+                        hintNameCounts[baseHintName] = count + 1;
+                        spc.AddSource(hintName, source);
+                    }
                 }
             });
 
