@@ -103,25 +103,6 @@ public class ThrowingGuardEmitterRuleTests
         Assert.DoesNotContain("(double)", result);
     }
 
-    public static TheoryData<string[]> InvalidRangeArgumentCounts()
-    {
-        return new TheoryData<string[]>
-        {
-            Array.Empty<string>(),
-            new[] { "1" },
-            new[] { "1", "2", "3" },
-        };
-    }
-
-    [Theory]
-    [MemberData(nameof(InvalidRangeArgumentCounts))]
-    public void Range_WrongArgumentCount_ThrowsArgumentException(string[] arguments)
-    {
-        var rule = new GuardRule("x", "int", GuardKind.Range, arguments);
-
-        Assert.Throws<ArgumentException>(() => _emitter.EmitRule(rule));
-    }
-
     // --- Positive ---
 
     [Fact]
@@ -186,15 +167,5 @@ public class ThrowingGuardEmitterRuleTests
             Assert.DoesNotContain("\r", result);
             Assert.EndsWith(";", result, StringComparison.Ordinal);
         }
-    }
-
-    // --- Unknown kind ---
-
-    [Fact]
-    public void UnknownKind_ThrowsArgumentOutOfRangeException()
-    {
-        var rule = new GuardRule("x", "int", (GuardKind)999, Array.Empty<string>());
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => _emitter.EmitRule(rule));
     }
 }

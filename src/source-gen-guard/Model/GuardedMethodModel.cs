@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 
 namespace SourceGenGuard.Model
 {
@@ -24,17 +25,88 @@ namespace SourceGenGuard.Model
     /// </summary>
     public sealed class GuardRule : IEquatable<GuardRule>
     {
+        private readonly ImmutableArray<string> _arguments;
+
         /// <summary>Initializes a new rule.</summary>
         /// <param name="parameterName">Name of the guarded parameter.</param>
         /// <param name="parameterType">Fully qualified type of the parameter.</param>
         /// <param name="kind">Validation kind.</param>
-        /// <param name="arguments">Attribute constructor/named arguments as literal source text.</param>
+        /// <param name="arguments">Attribute constructor/named arguments as literal source text. Copied on construction.</param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="parameterName"/>, <paramref name="parameterType"/> or <paramref name="arguments"/> is <see langword="null"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="parameterName"/> or <paramref name="parameterType"/> is empty or whitespace, an element of
+        /// <paramref name="arguments"/> is <see langword="null"/>, or the number of arguments does not match <paramref name="kind"/>
+        /// (<see cref="GuardKind.Range"/> requires 2, <see cref="GuardKind.NotNull"/> and <see cref="GuardKind.Positive"/> require 0,
+        /// <see cref="GuardKind.NotEmpty"/> allows 0 or 1).
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not a defined <see cref="GuardKind"/> value.</exception>
         public GuardRule(string parameterName, string parameterType, GuardKind kind, IReadOnlyList<string> arguments)
         {
+            if (parameterName is null)
+            {
+                throw new ArgumentNullException(nameof(parameterName));
+            }
+
+            if (string.IsNullOrWhiteSpace(parameterName))
+            {
+                throw new ArgumentException("Parameter name cannot be empty.", nameof(parameterName));
+            }
+
+            if (parameterType is null)
+            {
+                throw new ArgumentNullException(nameof(parameterType));
+            }
+
+            if (string.IsNullOrWhiteSpace(parameterType))
+            {
+                throw new ArgumentException("Parameter type cannot be empty.", nameof(parameterType));
+            }
+
+            if (!Enum.IsDefined(typeof(GuardKind), kind))
+            {
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown guard kind.");
+            }
+
+            if (arguments is null)
+            {
+                throw new ArgumentNullException(nameof(arguments));
+            }
+
+            var copy = ImmutableArray.CreateBuilder<string>(arguments.Count);
+            foreach (string argument in arguments)
+            {
+                if (argument is null)
+                {
+                    throw new ArgumentException("Arguments cannot contain null.", nameof(arguments));
+                }
+
+                copy.Add(argument);
+            }
+
+            ValidateArgumentCount(kind, copy.Count);
+
             ParameterName = parameterName;
             ParameterType = parameterType;
             Kind = kind;
-            Arguments = arguments;
+            _arguments = copy.MoveToImmutable();
+        }
+
+        private static void ValidateArgumentCount(GuardKind kind, int count)
+        {
+            switch (kind)
+            {
+                case GuardKind.Range when count != 2:
+                    throw new ArgumentException("Range requires exactly 2 arguments.", "arguments");
+
+                case GuardKind.NotNull when count != 0:
+                case GuardKind.Positive when count != 0:
+                    throw new ArgumentException($"{kind} takes no arguments.", "arguments");
+
+                case GuardKind.NotEmpty when count > 1:
+                    throw new ArgumentException("NotEmpty allows at most 1 argument.", "arguments");
+            }
         }
 
         /// <summary>Gets the guarded parameter name.</summary>
@@ -47,7 +119,7 @@ namespace SourceGenGuard.Model
         public GuardKind Kind { get; }
 
         /// <summary>Gets the attribute arguments as source literals.</summary>
-        public IReadOnlyList<string> Arguments { get; }
+        public IReadOnlyList<string> Arguments => _arguments;
 
         /// <inheritdoc />
         public bool Equals(GuardRule? other)

@@ -116,6 +116,13 @@ namespace SourceGenGuard.Model
                     break;
 
                 case GuardKind.Range:
+                    // A wrong-arity attribute is already a compile error; skip it rather than let GuardRule throw.
+                    if (attribute.ConstructorArguments.Length != 2)
+                    {
+                        arguments = default;
+                        return false;
+                    }
+
                     foreach (TypedConstant ctorArg in attribute.ConstructorArguments)
                     {
                         string? literal = FormatValue(ctorArg.Value);

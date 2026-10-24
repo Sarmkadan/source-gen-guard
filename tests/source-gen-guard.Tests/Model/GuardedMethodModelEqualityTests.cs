@@ -86,8 +86,8 @@ public class GuardedMethodModelEqualityTests
     [Fact]
     public void Equals_RulesEqualByValueFromDistinctInstances_AreEqual()
     {
-        var leftRules = new[] { CreateRule(arguments: new[] { "1" }) };
-        var rightRules = new[] { CreateRule(arguments: new[] { "1" }) };
+        var leftRules = new[] { CreateRule(kind: GuardKind.NotEmpty, arguments: new[] { "true" }) };
+        var rightRules = new[] { CreateRule(kind: GuardKind.NotEmpty, arguments: new[] { "true" }) };
 
         Assert.NotSame(leftRules[0], rightRules[0]);
 
