@@ -174,17 +174,31 @@ namespace SourceGenGuard.Model
     /// </summary>
     public sealed class GuardedMethodModel : IEquatable<GuardedMethodModel>
     {
+        private readonly ImmutableArray<string> _parameterNames;
+        private readonly ImmutableArray<GuardRule> _rules;
+
         /// <summary>Initializes a new model.</summary>
         /// <param name="namespace">Containing namespace, or empty for global.</param>
         /// <param name="containingTypeName">Containing type name including generic arity.</param>
         /// <param name="methodName">The simple name of the method.</param>
         /// <param name="methodSignature">Full partial method signature source text, or the private validator signature for constructors.</param>
-        /// <param name="parameterNames">All parameter names in declaration order.</param>
-        /// <param name="rules">Validation rules for parameters.</param>
+        /// <param name="parameterNames">All parameter names in declaration order. Copied on construction.</param>
+        /// <param name="rules">Validation rules for parameters. Copied on construction.</param>
         /// <param name="isConstructor">
         /// <see langword="true"/> when the model describes a <c>[Guarded]</c> constructor. The emitted
         /// method only validates; it does not forward to a Core method.
         /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="namespace"/>, <paramref name="containingTypeName"/>, <paramref name="methodSignature"/>,
+        /// <paramref name="parameterNames"/> or <paramref name="rules"/> is <see langword="null"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="containingTypeName"/> is empty or whitespace; <paramref name="methodSignature"/> is empty,
+        /// whitespace, or has no <c>(</c>; an element of <paramref name="rules"/> is <see langword="null"/>;
+        /// an element of <paramref name="parameterNames"/> is <see langword="null"/>, empty or whitespace; two
+        /// elements of <paramref name="parameterNames"/> are equal (ordinal); or a rule's <c>ParameterName</c>
+        /// is not in <paramref name="parameterNames"/>.
+        /// </exception>
         public GuardedMethodModel(
             string @namespace,
             string containingTypeName,
@@ -194,12 +208,85 @@ namespace SourceGenGuard.Model
             IReadOnlyList<GuardRule> rules,
             bool isConstructor = false)
         {
+            if (@namespace is null)
+            {
+                throw new ArgumentNullException(nameof(@namespace));
+            }
+
+            if (containingTypeName is null)
+            {
+                throw new ArgumentNullException(nameof(containingTypeName));
+            }
+
+            if (string.IsNullOrWhiteSpace(containingTypeName))
+            {
+                throw new ArgumentException("Containing type name cannot be empty.", nameof(containingTypeName));
+            }
+
+            if (methodSignature is null)
+            {
+                throw new ArgumentNullException(nameof(methodSignature));
+            }
+
+            if (string.IsNullOrWhiteSpace(methodSignature) || methodSignature.IndexOf('(') < 0)
+            {
+                throw new ArgumentException("Method signature must contain a parameter list.", nameof(methodSignature));
+            }
+
+            if (rules is null)
+            {
+                throw new ArgumentNullException(nameof(rules));
+            }
+
+            var ruleCopy = ImmutableArray.CreateBuilder<GuardRule>(rules.Count);
+            foreach (GuardRule rule in rules)
+            {
+                if (rule is null)
+                {
+                    throw new ArgumentException("Rules cannot contain null.", nameof(rules));
+                }
+
+                ruleCopy.Add(rule);
+            }
+
+            if (parameterNames is null)
+            {
+                throw new ArgumentNullException(nameof(parameterNames));
+            }
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            var nameCopy = ImmutableArray.CreateBuilder<string>(parameterNames.Count);
+            foreach (string name in parameterNames)
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    throw new ArgumentException("Parameter names cannot be empty.", nameof(parameterNames));
+                }
+
+                if (!names.Add(name))
+                {
+                    throw new ArgumentException($"Duplicate parameter name '{name}'.", nameof(parameterNames));
+                }
+
+                nameCopy.Add(name);
+            }
+
+            foreach (GuardRule rule in ruleCopy)
+            {
+                if (!names.Contains(rule.ParameterName))
+                {
+                    throw new ArgumentException(
+                        $"Rule parameter '{rule.ParameterName}' is not in parameterNames.",
+                        nameof(rules));
+                }
+            }
+
             Namespace = @namespace;
             ContainingTypeName = containingTypeName;
             MethodName = methodName;
             MethodSignature = methodSignature;
-            ParameterNames = parameterNames;
-            Rules = rules;
+            _parameterNames = nameCopy.MoveToImmutable();
+            _rules = ruleCopy.MoveToImmutable();
             IsConstructor = isConstructor;
         }
 
@@ -216,10 +303,10 @@ namespace SourceGenGuard.Model
         public string MethodSignature { get; }
 
         /// <summary>Gets all parameter names in declaration order.</summary>
-        public IReadOnlyList<string> ParameterNames { get; }
+        public IReadOnlyList<string> ParameterNames => _parameterNames;
 
         /// <summary>Gets the validation rules.</summary>
-        public IReadOnlyList<GuardRule> Rules { get; }
+        public IReadOnlyList<GuardRule> Rules => _rules;
 
         /// <summary>Gets a value indicating whether the model describes a <c>[Guarded]</c> constructor.</summary>
         public bool IsConstructor { get; }

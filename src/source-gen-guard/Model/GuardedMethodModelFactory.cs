@@ -69,13 +69,14 @@ namespace SourceGenGuard.Model
                 return null;
             }
 
-            return new GuardedMethodModel(
-                GetNamespaceName(method.ContainingNamespace),
-                BuildContainingTypeName(method.ContainingType),
+            return CreateModel(
+                method,
+                methodSyntax.ParameterList,
                 method.Name,
                 BuildMethodSignature(methodSyntax),
-                GetParameterNames(methodSyntax.ParameterList, cancellationToken),
-                CreateRules(method, cancellationToken, reportDiagnostic));
+                isConstructor: false,
+                cancellationToken,
+                reportDiagnostic);
         }
 
         /// <summary>
@@ -99,14 +100,51 @@ namespace SourceGenGuard.Model
                 return null;
             }
 
-            return new GuardedMethodModel(
-                GetNamespaceName(constructor.ContainingNamespace),
-                BuildContainingTypeName(constructor.ContainingType),
+            return CreateModel(
+                constructor,
+                constructorSyntax.ParameterList,
                 ConstructorValidatorName,
                 BuildConstructorValidatorSignature(constructorSyntax),
-                GetParameterNames(constructorSyntax.ParameterList, cancellationToken),
-                CreateRules(constructor, cancellationToken, reportDiagnostic),
-                isConstructor: true);
+                isConstructor: true,
+                cancellationToken,
+                reportDiagnostic);
+        }
+
+        /// <summary>
+        /// Builds the model from the symbol and the parameter list it was declared with. Returns <see langword="null"/>
+        /// when the declaration cannot be represented: a parameter name is empty or duplicated, or a rule refers to a
+        /// name that is not in the list. These come from declarations the compiler already rejects (for example CS0100),
+        /// so the generator skips the target without reporting a diagnostic of its own.
+        /// </summary>
+        private static GuardedMethodModel? CreateModel(
+            IMethodSymbol method,
+            ParameterListSyntax parameterList,
+            string methodName,
+            string methodSignature,
+            bool isConstructor,
+            CancellationToken cancellationToken,
+            Action<Diagnostic> reportDiagnostic)
+        {
+            List<string>? parameterNames = GetParameterNames(parameterList, cancellationToken);
+            if (parameterNames is null)
+            {
+                return null;
+            }
+
+            List<GuardRule> rules = CreateRules(method, cancellationToken, reportDiagnostic);
+            if (rules.Any(rule => !parameterNames.Contains(rule.ParameterName, StringComparer.Ordinal)))
+            {
+                return null;
+            }
+
+            return new GuardedMethodModel(
+                GetNamespaceName(method.ContainingNamespace),
+                BuildContainingTypeName(method.ContainingType),
+                methodName,
+                methodSignature,
+                parameterNames,
+                rules,
+                isConstructor);
         }
 
         /// <summary>
@@ -134,15 +172,24 @@ namespace SourceGenGuard.Model
         }
 
         /// <summary>
-        /// Collects the parameter names in declaration order.
+        /// Collects the parameter names in declaration order, or returns <see langword="null"/> when a name is empty
+        /// or whitespace, or when two parameters share a name (ordinal). Error recovery can produce both cases.
         /// </summary>
-        private static List<string> GetParameterNames(ParameterListSyntax parameterList, CancellationToken cancellationToken)
+        private static List<string>? GetParameterNames(ParameterListSyntax parameterList, CancellationToken cancellationToken)
         {
             var parameterNames = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (ParameterSyntax parameterSyntax in parameterList.Parameters)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                parameterNames.Add(parameterSyntax.Identifier.Text);
+
+                string name = parameterSyntax.Identifier.Text;
+                if (string.IsNullOrWhiteSpace(name) || !seen.Add(name))
+                {
+                    return null;
+                }
+
+                parameterNames.Add(name);
             }
 
             return parameterNames;
