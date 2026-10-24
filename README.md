@@ -177,6 +177,17 @@ Generated: `if (@event is null) throw new global::System.ArgumentNullException(n
 - **Nested types**: The generator emits a single `partial class` wrapper for the immediate containing type. If your class is nested inside another type, the generated file will not compile because it lacks the outer type declaration.
 - **`[NotEmpty(AllowWhitespace = true)]`**: The property is declared on the attribute but the generator does not read it; the emitted check is always `string.IsNullOrWhiteSpace`.
 
+## Configuration
+
+MSBuild properties are passed to the generator through `build/SourceGenGuard.props`, which ships in the package and is imported automatically.
+
+| Property | Default | Meaning |
+|---|---|---|
+| `SourceGenGuard_CoreMethodSuffix` | `Core` | Suffix of the core method that the generated partial method forwards to. Must be a C# identifier suffix (`^[A-Za-z_][A-Za-z0-9_]*$`); invalid values fall back to `Core`. |
+| `SourceGenGuard_EmitAttributes` | `true` | Read by the generator but not acted on. Use the define below to exclude the attributes. |
+
+To ship your own copy of the attributes, define `SOURCEGENGUARD_EXCLUDE_ATTRIBUTES` in the consumer project. The generator then emits no attribute declarations, so your own declarations must provide the same attribute types in the `SourceGenGuard` namespace.
+
 ## API overview
 
 | Attribute | Target | Generated check |

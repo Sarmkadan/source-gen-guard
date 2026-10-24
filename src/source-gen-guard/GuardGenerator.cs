@@ -25,10 +25,15 @@ namespace SourceGenGuard
         public void Initialize(IncrementalGeneratorInitializationContext context)
         {
             // Post-init: inject the attribute source so consumers need no runtime reference.
+            // This output cannot depend on options; SOURCEGENGUARD_EXCLUDE_ATTRIBUTES disables it instead.
             context.RegisterPostInitializationOutput(static ctx =>
             {
                 ctx.AddSource(AttributesHintName, AttributeSource.Text);
             });
+
+            // --- MSBuild options (SourceGenGuard_* CompilerVisibleProperty values) ---
+            var options = context.AnalyzerConfigOptionsProvider
+                .Select(static (p, _) => GuardGeneratorOptions.From(p.GlobalOptions));
 
             // --- Main pipeline: [Guarded] methods ---
             var guardedMethods = context.SyntaxProvider
@@ -39,12 +44,12 @@ namespace SourceGenGuard
                 .Where(static r => r.Model != null || !r.Diagnostics.IsEmpty)
                 .Collect();
 
-            context.RegisterSourceOutput(guardedMethods, static (spc, results) =>
+            context.RegisterSourceOutput(guardedMethods.Combine(options), static (spc, input) =>
             {
-                var emitter = new ThrowingGuardEmitter();
+                var emitter = new ThrowingGuardEmitter(input.Right.CoreMethodSuffix);
                 var addedHintNames = new HashSet<string>(StringComparer.Ordinal);
 
-                foreach (var result in results)
+                foreach (var result in input.Left)
                 {
                     foreach (var diagnostic in result.Diagnostics)
                     {

@@ -298,7 +298,7 @@ namespace SourceGenGuard.Emit
             return "(" + parameterType + ")" + literal;
         }
 
-        private static bool IsValidIdentifierSuffix(string value)
+        internal static bool IsValidIdentifierSuffix(string value)
         {
             if (value.Length == 0)
                 return false;

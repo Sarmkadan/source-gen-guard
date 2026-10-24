@@ -1,0 +1,8 @@
+<Project>
+
+  <ItemGroup>
+    <CompilerVisibleProperty Include="SourceGenGuard_EmitAttributes" />
+    <CompilerVisibleProperty Include="SourceGenGuard_CoreMethodSuffix" />
+  </ItemGroup>
+
+</Project>
