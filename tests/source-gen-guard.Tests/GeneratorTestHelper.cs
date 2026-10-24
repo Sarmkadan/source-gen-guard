@@ -13,6 +13,12 @@ internal static class GeneratorTestHelper
     private static readonly ImmutableArray<MetadataReference> _references = LoadReferences();
 
     /// <summary>
+    /// Gets the metadata references (the test host's trusted platform assemblies) used when
+    /// compiling test sources, so other tests can build compilations against the same BCL.
+    /// </summary>
+    public static ImmutableArray<MetadataReference> References => _references;
+
+    /// <summary>
     /// Runs the <see cref="GuardGenerator"/> on the given C# source.
     /// </summary>
     /// <param name="source">C# source of the test compilation.</param>
