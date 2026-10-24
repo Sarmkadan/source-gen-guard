@@ -91,7 +91,11 @@ namespace SourceGenGuard.Emit
                 AppendLine(sb, bodyIndent, EmitRule(rule));
             }
 
-            AppendLine(sb, bodyIndent, (returnType == "void" ? "" : "return ") + coreCall);
+            // A constructor's validator only checks arguments; there is no Core method to forward to.
+            if (!model.IsConstructor)
+            {
+                AppendLine(sb, bodyIndent, (returnType == "void" ? "" : "return ") + coreCall);
+            }
 
             AppendLine(sb, memberIndent, "}");
 

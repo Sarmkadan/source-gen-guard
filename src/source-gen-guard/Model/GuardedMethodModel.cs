@@ -106,16 +106,21 @@ namespace SourceGenGuard.Model
         /// <param name="namespace">Containing namespace, or empty for global.</param>
         /// <param name="containingTypeName">Containing type name including generic arity.</param>
         /// <param name="methodName">The simple name of the method.</param>
-        /// <param name="methodSignature">Full partial method signature source text.</param>
+        /// <param name="methodSignature">Full partial method signature source text, or the private validator signature for constructors.</param>
         /// <param name="parameterNames">All parameter names in declaration order.</param>
         /// <param name="rules">Validation rules for parameters.</param>
+        /// <param name="isConstructor">
+        /// <see langword="true"/> when the model describes a <c>[Guarded]</c> constructor. The emitted
+        /// method only validates; it does not forward to a Core method.
+        /// </param>
         public GuardedMethodModel(
             string @namespace,
             string containingTypeName,
             string methodName,
             string methodSignature,
             IReadOnlyList<string> parameterNames,
-            IReadOnlyList<GuardRule> rules)
+            IReadOnlyList<GuardRule> rules,
+            bool isConstructor = false)
         {
             Namespace = @namespace;
             ContainingTypeName = containingTypeName;
@@ -123,6 +128,7 @@ namespace SourceGenGuard.Model
             MethodSignature = methodSignature;
             ParameterNames = parameterNames;
             Rules = rules;
+            IsConstructor = isConstructor;
         }
 
         /// <summary>Gets the containing namespace.</summary>
@@ -143,6 +149,9 @@ namespace SourceGenGuard.Model
         /// <summary>Gets the validation rules.</summary>
         public IReadOnlyList<GuardRule> Rules { get; }
 
+        /// <summary>Gets a value indicating whether the model describes a <c>[Guarded]</c> constructor.</summary>
+        public bool IsConstructor { get; }
+
         /// <inheritdoc />
         public bool Equals(GuardedMethodModel? other)
         {
@@ -152,6 +161,7 @@ namespace SourceGenGuard.Model
             if (!string.Equals(ContainingTypeName, other.ContainingTypeName, StringComparison.Ordinal)) return false;
             if (!string.Equals(MethodName, other.MethodName, StringComparison.Ordinal)) return false;
             if (!string.Equals(MethodSignature, other.MethodSignature, StringComparison.Ordinal)) return false;
+            if (IsConstructor != other.IsConstructor) return false;
             if (!SequenceEqual(ParameterNames, other.ParameterNames, StringComparer.Ordinal)) return false;
             return SequenceEqual(Rules, other.Rules, EqualityComparer<GuardRule>.Default);
         }
@@ -168,6 +178,7 @@ namespace SourceGenGuard.Model
                 hash = HashHelper.Combine(hash, ContainingTypeName?.GetHashCode() ?? 0);
                 hash = HashHelper.Combine(hash, MethodName?.GetHashCode() ?? 0);
                 hash = HashHelper.Combine(hash, MethodSignature?.GetHashCode() ?? 0);
+                hash = HashHelper.Combine(hash, IsConstructor.GetHashCode());
                 if (ParameterNames is not null)
                 {
                     for (int i = 0; i < ParameterNames.Count; i++)

@@ -146,6 +146,27 @@ public class EmitGuardTests
         Assert.Contains("        return GetCore(value);\n", output);
     }
 
+    // --- Constructor validator: guard statements only, no Core call ---
+
+    [Fact]
+    public void Emit_Constructor_OmitsCoreCall()
+    {
+        var model = new GuardedMethodModel(
+            @namespace: "Demo",
+            containingTypeName: "Account",
+            methodName: "ValidateArguments",
+            methodSignature: "private void ValidateArguments(string owner)",
+            parameterNames: new[] { "owner" },
+            rules: new[] { new GuardRule("owner", "string", GuardKind.NotEmpty, Array.Empty<string>()) },
+            isConstructor: true);
+
+        string output = new ThrowingGuardEmitter().Emit(model);
+
+        Assert.Contains("private void ValidateArguments(string owner)", output);
+        Assert.Contains("IsNullOrWhiteSpace(@owner)", output);
+        Assert.DoesNotContain("Core(", output);
+    }
+
     // --- Nested types and exact layout ---
 
     [Fact]

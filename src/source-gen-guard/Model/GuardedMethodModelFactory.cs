@@ -10,26 +10,31 @@ using SourceGenGuard.Diagnostics;
 namespace SourceGenGuard.Model
 {
     /// <summary>
-    /// Builds <see cref="GuardedMethodModel"/> instances from a <c>[Guarded]</c> method reported by
+    /// Builds <see cref="GuardedMethodModel"/> instances from a <c>[Guarded]</c> method or constructor reported by
     /// <c>ForAttributeWithMetadataName</c>. Symbols and syntax are only read here; the produced model
     /// holds plain strings and is safe to use as an incremental cache key.
     /// </summary>
     /// <remarks>
-    /// Limitation: <c>[Guarded]</c> constructors are not supported yet. For them <see cref="Create"/>
-    /// returns <see langword="null"/> without reporting a diagnostic.
+    /// Methods must be <c>partial</c>; the generator writes the implementation half.
+    /// Constructors must be instance constructors with a block body. The generator emits a private
+    /// <c>ValidateArguments(...)</c> method with the guard statements, and the constructor calls it as its
+    /// first statement. The generator cannot check that call, so it is a convention.
     /// </remarks>
     internal static class GuardedMethodModelFactory
     {
+        /// <summary>Name of the private validation method emitted for a <c>[Guarded]</c> constructor.</summary>
+        public const string ConstructorValidatorName = "ValidateArguments";
+
         /// <summary>
-        /// Creates the model for the <c>[Guarded]</c> method described by <paramref name="context"/>.
+        /// Creates the model for the <c>[Guarded]</c> method or constructor described by <paramref name="context"/>.
         /// </summary>
         /// <param name="context">The attribute match produced by <c>ForAttributeWithMetadataName</c>.</param>
         /// <param name="cancellationToken">Token checked between parameters.</param>
-        /// <param name="reportDiagnostic">Receives diagnostics for the method and its guard attributes.</param>
+        /// <param name="reportDiagnostic">Receives diagnostics for the target and its guard attributes.</param>
         /// <returns>
-        /// The model, or <see langword="null"/> when the target is not a method (constructors are not
-        /// supported yet) or the method is not declared <c>partial</c>. A non-partial method is reported
-        /// as <see cref="GuardDiagnostics.MethodMustBePartial"/>.
+        /// The model, or <see langword="null"/> when no model can be generated. A non-partial method is reported
+        /// as <see cref="GuardDiagnostics.MethodMustBePartial"/>. A constructor that is static, expression-bodied,
+        /// or has no body is reported as <see cref="GuardDiagnostics.ConstructorMustHaveBody"/>.
         /// </returns>
         /// <exception cref="OperationCanceledException">
         /// <paramref name="cancellationToken"/> was canceled.
@@ -44,7 +49,11 @@ namespace SourceGenGuard.Model
                 return null;
             }
 
-            // Constructors are a known gap: no model is produced for them yet.
+            if (context.TargetNode is ConstructorDeclarationSyntax constructorSyntax)
+            {
+                return CreateConstructorModel(method, constructorSyntax, cancellationToken, reportDiagnostic);
+            }
+
             if (!(context.TargetNode is MethodDeclarationSyntax methodSyntax))
             {
                 return null;
@@ -60,27 +69,44 @@ namespace SourceGenGuard.Model
                 return null;
             }
 
-            var parameterNames = new List<string>();
-            foreach (ParameterSyntax parameterSyntax in methodSyntax.ParameterList.Parameters)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                parameterNames.Add(parameterSyntax.Identifier.Text);
-            }
-
-            var rules = new List<GuardRule>();
-            foreach (IParameterSymbol parameter in method.Parameters)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                rules.AddRange(GuardRuleFactory.CreateRules(parameter, reportDiagnostic));
-            }
-
             return new GuardedMethodModel(
                 GetNamespaceName(method.ContainingNamespace),
                 BuildContainingTypeName(method.ContainingType),
                 method.Name,
                 BuildMethodSignature(methodSyntax),
-                parameterNames,
-                rules);
+                GetParameterNames(methodSyntax.ParameterList, cancellationToken),
+                CreateRules(method, cancellationToken, reportDiagnostic));
+        }
+
+        /// <summary>
+        /// Creates the model for a <c>[Guarded]</c> constructor. The model describes the private
+        /// <c>ValidateArguments</c> helper, not the constructor itself. SGG0001 is never reported here.
+        /// </summary>
+        private static GuardedMethodModel? CreateConstructorModel(
+            IMethodSymbol constructor,
+            ConstructorDeclarationSyntax constructorSyntax,
+            CancellationToken cancellationToken,
+            Action<Diagnostic> reportDiagnostic)
+        {
+            // SGG0004: the validation call must be a statement in a block body. A static constructor has no
+            // instance to call the helper on, so it is rejected too.
+            if (constructorSyntax.Body is null || constructor.IsStatic)
+            {
+                reportDiagnostic(Diagnostic.Create(
+                    GuardDiagnostics.ConstructorMustHaveBody,
+                    constructorSyntax.Identifier.GetLocation(),
+                    constructor.ContainingType.Name));
+                return null;
+            }
+
+            return new GuardedMethodModel(
+                GetNamespaceName(constructor.ContainingNamespace),
+                BuildContainingTypeName(constructor.ContainingType),
+                ConstructorValidatorName,
+                BuildConstructorValidatorSignature(constructorSyntax),
+                GetParameterNames(constructorSyntax.ParameterList, cancellationToken),
+                CreateRules(constructor, cancellationToken, reportDiagnostic),
+                isConstructor: true);
         }
 
         /// <summary>
@@ -108,24 +134,88 @@ namespace SourceGenGuard.Model
         }
 
         /// <summary>
+        /// Collects the parameter names in declaration order.
+        /// </summary>
+        private static List<string> GetParameterNames(ParameterListSyntax parameterList, CancellationToken cancellationToken)
+        {
+            var parameterNames = new List<string>();
+            foreach (ParameterSyntax parameterSyntax in parameterList.Parameters)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                parameterNames.Add(parameterSyntax.Identifier.Text);
+            }
+
+            return parameterNames;
+        }
+
+        /// <summary>
+        /// Creates the rules for every parameter of <paramref name="method"/>, in declaration order.
+        /// </summary>
+        private static List<GuardRule> CreateRules(
+            IMethodSymbol method,
+            CancellationToken cancellationToken,
+            Action<Diagnostic> reportDiagnostic)
+        {
+            var rules = new List<GuardRule>();
+            foreach (IParameterSymbol parameter in method.Parameters)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                rules.AddRange(GuardRuleFactory.CreateRules(parameter, reportDiagnostic));
+            }
+
+            return rules;
+        }
+
+        /// <summary>
         /// Renders the method declaration as one line with attributes, body, and trailing semicolon removed,
-        /// and with parameter attributes removed. Modifiers, return type, name, type parameters, parameters,
-        /// and constraints are kept.
+        /// and with parameter attributes and default values removed. Modifiers, return type, name, type
+        /// parameters, parameters, and constraints are kept.
         /// </summary>
         private static string BuildMethodSignature(MethodDeclarationSyntax methodSyntax)
         {
-            ParameterListSyntax parameterList = methodSyntax.ParameterList.WithParameters(
-                SyntaxFactory.SeparatedList(
-                    methodSyntax.ParameterList.Parameters.Select(parameter => parameter.WithAttributeLists(default))));
-
             MethodDeclarationSyntax signature = methodSyntax
                 .WithAttributeLists(default)
-                .WithParameterList(parameterList)
+                .WithParameterList(StripParameterDecorations(methodSyntax.ParameterList))
                 .WithBody(null)
                 .WithExpressionBody(null)
                 .WithSemicolonToken(default)
                 .WithoutLeadingTrivia();
 
+            return Render(signature);
+        }
+
+        /// <summary>
+        /// Renders the private validator signature for a constructor: <c>private void ValidateArguments(...)</c>
+        /// with the constructor's parameters, minus parameter attributes and default values.
+        /// </summary>
+        private static string BuildConstructorValidatorSignature(ConstructorDeclarationSyntax constructorSyntax)
+        {
+            MethodDeclarationSyntax signature = SyntaxFactory.MethodDeclaration(
+                    SyntaxFactory.PredefinedType(SyntaxFactory.Token(SyntaxKind.VoidKeyword)),
+                    SyntaxFactory.Identifier(ConstructorValidatorName))
+                .WithModifiers(SyntaxFactory.TokenList(SyntaxFactory.Token(SyntaxKind.PrivateKeyword)))
+                .WithParameterList(StripParameterDecorations(constructorSyntax.ParameterList));
+
+            return Render(signature);
+        }
+
+        /// <summary>
+        /// Removes attributes and default values from every parameter, keeping the rest of the list.
+        /// </summary>
+        private static ParameterListSyntax StripParameterDecorations(ParameterListSyntax parameterList)
+        {
+            return parameterList.WithParameters(
+                SyntaxFactory.SeparatedList(
+                    parameterList.Parameters.Select(parameter => parameter
+                        .WithAttributeLists(default)
+                        .WithDefault(null))));
+        }
+
+        /// <summary>
+        /// Renders a declaration node as a single line of source text.
+        /// </summary>
+        private static string Render(MethodDeclarationSyntax signature)
+        {
             return signature.NormalizeWhitespace(indentation: string.Empty, eol: " ").ToFullString().Trim();
         }
     }

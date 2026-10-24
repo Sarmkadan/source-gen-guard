@@ -318,4 +318,64 @@ namespace Demo
         Assert.IsType<ArgumentNullException>(ex.InnerException);
         Assert.Equal("customer", ((ArgumentNullException)ex.InnerException!).ParamName);
     }
+
+    [Fact]
+    public void Constructor_GeneratesPrivateValidateArguments_WithoutCoreCall()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Account
+    {
+        [Guarded]
+        public Account([NotNull] string owner, [Positive] int limit = 5)
+        {
+            ValidateArguments(owner, limit);
+        }
+    }
+}";
+
+        var (output, sources) = GeneratorTestHelper.Run(source);
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardSource = Assert.Single(sources.Where(s => s.HintName != GuardGenerator.AttributesHintName))
+            .SourceText.ToString();
+        Assert.Contains("private void ValidateArguments(string owner, int limit)", guardSource);
+        Assert.Contains("ArgumentNullException(nameof(@owner))", guardSource);
+        Assert.DoesNotContain("Core(", guardSource);
+    }
+
+    [Theory]
+    [InlineData("public Account(string owner) => Init(owner);")]
+    [InlineData("static Account() { }")]
+    public void Constructor_WithoutBlockBodyOrInstance_ReportsSGG0004(string constructor)
+    {
+        string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Account
+    {
+        [Guarded]
+        " + constructor + @"
+        private void Init(string owner) { }
+    }
+}";
+
+        var (_, sources) = GeneratorTestHelper.Run(source);
+        var diagnostics = GeneratorTestHelper.RunForDiagnostics(source);
+
+        Assert.Single(diagnostics.Where(d => d.Id == "SGG0004"));
+        Assert.DoesNotContain(diagnostics, d => d.Id == "SGG0001");
+        Assert.DoesNotContain(sources, s => s.HintName.Contains("ValidateArguments"));
+    }
 }

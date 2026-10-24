@@ -17,6 +17,24 @@ internal static class GeneratorTestHelper
     /// </summary>
     public static (Compilation OutputCompilation, ImmutableArray<GeneratedSourceResult> GeneratedSources) Run(string source)
     {
+        var (outputCompilation, runResult) = RunDriver(source);
+
+        return (outputCompilation, runResult.Results[0].GeneratedSources);
+    }
+
+    /// <summary>
+    /// Runs the <see cref="GuardGenerator"/> on the given C# source and returns the diagnostics
+    /// the generator itself reported (for example SGG0001..SGG0004). These are not part of the output compilation.
+    /// </summary>
+    public static ImmutableArray<Diagnostic> RunForDiagnostics(string source)
+    {
+        var (_, runResult) = RunDriver(source);
+
+        return runResult.Diagnostics;
+    }
+
+    private static (Compilation OutputCompilation, GeneratorDriverRunResult runResult) RunDriver(string source)
+    {
         var syntaxTree = CSharpSyntaxTree.ParseText(source);
 
         var references = new List<MetadataReference>
@@ -50,9 +68,6 @@ internal static class GeneratorTestHelper
         GeneratorDriver driver = CSharpGeneratorDriver.Create(generator);
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out _);
 
-        var runResult = driver.GetRunResult();
-        var generatedSources = runResult.Results[0].GeneratedSources;
-
-        return (outputCompilation, generatedSources);
+        return (outputCompilation, driver.GetRunResult());
     }
 }

@@ -35,5 +35,14 @@ namespace SourceGenGuard.Diagnostics
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
+
+        /// <summary>SGG0004: [Guarded] constructor has no block body, is expression-bodied, or is static.</summary>
+        public static readonly DiagnosticDescriptor ConstructorMustHaveBody = new DiagnosticDescriptor(
+            id: "SGG0004",
+            title: "Guarded constructor must have a block body",
+            messageFormat: "Constructor of '{0}' is marked [Guarded] but must be an instance constructor with a block body that calls ValidateArguments",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
     }
 }
