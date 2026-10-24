@@ -54,15 +54,10 @@ namespace SourceGenGuard.Model
         {
             if (other is null) return false;
             if (ReferenceEquals(this, other)) return true;
-            if (ParameterName != other.ParameterName) return false;
-            if (ParameterType != other.ParameterType) return false;
+            if (!string.Equals(ParameterName, other.ParameterName, StringComparison.Ordinal)) return false;
+            if (!string.Equals(ParameterType, other.ParameterType, StringComparison.Ordinal)) return false;
             if (Kind != other.Kind) return false;
-            if (Arguments.Count != other.Arguments.Count) return false;
-            for (int i = 0; i < Arguments.Count; i++)
-            {
-                if (Arguments[i] != other.Arguments[i]) return false;
-            }
-            return true;
+            return ArgumentsEqual(Arguments, other.Arguments);
         }
 
         /// <inheritdoc />
@@ -73,14 +68,37 @@ namespace SourceGenGuard.Model
         {
             unchecked
             {
-                int hash = ParameterName.GetHashCode();
-                hash = (hash * 397) ^ ParameterType.GetHashCode();
-                hash = (hash * 397) ^ Kind.GetHashCode();
-                for (int i = 0; i < Arguments.Count; i++)
+                int hash = ParameterName?.GetHashCode() ?? 0;
+                hash = Combine(hash, ParameterType?.GetHashCode() ?? 0);
+                hash = Combine(hash, (int)Kind);
+                if (Arguments is not null)
                 {
-                    hash = (hash * 397) ^ Arguments[i].GetHashCode();
+                    for (int i = 0; i < Arguments.Count; i++)
+                    {
+                        hash = Combine(hash, Arguments[i]?.GetHashCode() ?? 0);
+                    }
                 }
                 return hash;
+            }
+        }
+
+        private static bool ArgumentsEqual(IReadOnlyList<string>? left, IReadOnlyList<string>? right)
+        {
+            if (ReferenceEquals(left, right)) return true;
+            if (left is null || right is null) return false;
+            if (left.Count != right.Count) return false;
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (!string.Equals(left[i], right[i], StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
+        private static int Combine(int h1, int h2)
+        {
+            unchecked
+            {
+                return (h1 * 397) ^ h2;
             }
         }
     }
