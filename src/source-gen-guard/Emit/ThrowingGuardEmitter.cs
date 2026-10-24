@@ -146,11 +146,21 @@ namespace SourceGenGuard.Emit
 
         private static string EmitRange(GuardRule rule)
         {
+            if (rule.Arguments.Count != 2)
+                throw new ArgumentException("Range rule requires exactly two arguments (min, max).", nameof(rule));
+
             string p = "@" + rule.ParameterName;
-            string min = rule.Arguments[0];
-            string max = rule.Arguments[1];
-            string t = rule.ParameterType;
-            return "if (" + p + " < (" + t + ")" + min + " || " + p + " > (" + t + ")" + max + ") throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be between " + min + " and " + max + ".\");";
+            string min = FormatBound(rule.Arguments[0], rule.ParameterType);
+            string max = FormatBound(rule.Arguments[1], rule.ParameterType);
+            return "if (" + p + " < " + min + " || " + p + " > " + max + ") throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be between " + rule.Arguments[0] + " and " + rule.Arguments[1] + " (inclusive).\");";
+        }
+
+        private static string FormatBound(string literal, string parameterType)
+        {
+            if (parameterType == "double" || parameterType == "System.Double" || parameterType == "global::System.Double")
+                return literal;
+
+            return "(" + parameterType + ")" + literal;
         }
 
         private static bool IsValidIdentifierSuffix(string value)
