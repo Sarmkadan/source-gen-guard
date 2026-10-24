@@ -28,7 +28,7 @@ namespace SourceGenGuard
             // Post-init: inject the attribute source so consumers need no runtime reference.
             context.RegisterPostInitializationOutput(static ctx =>
             {
-                ctx.AddSource(AttributesHintName, AttributeSource.AttributeSourceText);
+                ctx.AddSource(AttributesHintName, AttributeSource.Text);
             });
 
             // --- Main pipeline: [Guarded] methods ---
