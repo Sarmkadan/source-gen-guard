@@ -69,13 +69,13 @@ namespace SourceGenGuard.Model
             unchecked
             {
                 int hash = ParameterName?.GetHashCode() ?? 0;
-                hash = Combine(hash, ParameterType?.GetHashCode() ?? 0);
-                hash = Combine(hash, (int)Kind);
+                hash = HashHelper.Combine(hash, ParameterType?.GetHashCode() ?? 0);
+                hash = HashHelper.Combine(hash, (int)Kind);
                 if (Arguments is not null)
                 {
                     for (int i = 0; i < Arguments.Count; i++)
                     {
-                        hash = Combine(hash, Arguments[i]?.GetHashCode() ?? 0);
+                        hash = HashHelper.Combine(hash, Arguments[i]?.GetHashCode() ?? 0);
                     }
                 }
                 return hash;
@@ -94,13 +94,6 @@ namespace SourceGenGuard.Model
             return true;
         }
 
-        private static int Combine(int h1, int h2)
-        {
-            unchecked
-            {
-                return (h1 * 397) ^ h2;
-            }
-        }
     }
 
     /// <summary>
@@ -155,21 +148,12 @@ namespace SourceGenGuard.Model
         {
             if (other is null) return false;
             if (ReferenceEquals(this, other)) return true;
-            if (Namespace != other.Namespace) return false;
-            if (ContainingTypeName != other.ContainingTypeName) return false;
-            if (MethodName != other.MethodName) return false;
-            if (MethodSignature != other.MethodSignature) return false;
-            if (ParameterNames.Count != other.ParameterNames.Count) return false;
-            for (int i = 0; i < ParameterNames.Count; i++)
-            {
-                if (ParameterNames[i] != other.ParameterNames[i]) return false;
-            }
-            if (Rules.Count != other.Rules.Count) return false;
-            for (int i = 0; i < Rules.Count; i++)
-            {
-                if (!Rules[i].Equals(other.Rules[i])) return false;
-            }
-            return true;
+            if (!string.Equals(Namespace, other.Namespace, StringComparison.Ordinal)) return false;
+            if (!string.Equals(ContainingTypeName, other.ContainingTypeName, StringComparison.Ordinal)) return false;
+            if (!string.Equals(MethodName, other.MethodName, StringComparison.Ordinal)) return false;
+            if (!string.Equals(MethodSignature, other.MethodSignature, StringComparison.Ordinal)) return false;
+            if (!SequenceEqual(ParameterNames, other.ParameterNames, StringComparer.Ordinal)) return false;
+            return SequenceEqual(Rules, other.Rules, EqualityComparer<GuardRule>.Default);
         }
 
         /// <inheritdoc />
@@ -180,16 +164,38 @@ namespace SourceGenGuard.Model
         {
             unchecked
             {
-                int hash = Namespace.GetHashCode();
-                hash = (hash * 397) ^ ContainingTypeName.GetHashCode();
-                hash = (hash * 397) ^ MethodName.GetHashCode();
-                hash = (hash * 397) ^ MethodSignature.GetHashCode();
-                for (int i = 0; i < Rules.Count; i++)
+                int hash = Namespace?.GetHashCode() ?? 0;
+                hash = HashHelper.Combine(hash, ContainingTypeName?.GetHashCode() ?? 0);
+                hash = HashHelper.Combine(hash, MethodName?.GetHashCode() ?? 0);
+                hash = HashHelper.Combine(hash, MethodSignature?.GetHashCode() ?? 0);
+                if (ParameterNames is not null)
                 {
-                    hash = (hash * 397) ^ Rules[i].GetHashCode();
+                    for (int i = 0; i < ParameterNames.Count; i++)
+                    {
+                        hash = HashHelper.Combine(hash, ParameterNames[i]?.GetHashCode() ?? 0);
+                    }
+                }
+                if (Rules is not null)
+                {
+                    for (int i = 0; i < Rules.Count; i++)
+                    {
+                        hash = HashHelper.Combine(hash, Rules[i]?.GetHashCode() ?? 0);
+                    }
                 }
                 return hash;
             }
+        }
+
+        private static bool SequenceEqual<T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right, IEqualityComparer<T> comparer)
+        {
+            if (ReferenceEquals(left, right)) return true;
+            if (left is null || right is null) return false;
+            if (left.Count != right.Count) return false;
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (!comparer.Equals(left[i], right[i])) return false;
+            }
+            return true;
         }
     }
 }
