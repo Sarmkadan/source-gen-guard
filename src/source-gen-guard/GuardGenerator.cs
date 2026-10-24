@@ -43,7 +43,7 @@ namespace SourceGenGuard
             context.RegisterSourceOutput(guardedMethods, static (spc, results) =>
             {
                 var emitter = new ThrowingGuardEmitter();
-                var hintNameCounts = new Dictionary<string, int>();
+                var addedHintNames = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (var result in results)
                 {
@@ -58,16 +58,15 @@ namespace SourceGenGuard
                     if (result.Model != null)
                     {
                         string source = emitter.Emit(result.Model);
-                        string baseHintName = HintNameFactory.Create(result.Model);
+                        string hintName = HintNameFactory.Create(result.Model);
 
-                        if (!hintNameCounts.TryGetValue(baseHintName, out int count))
-                            count = 0;
+                        // The hash makes hint names unique per signature; a repeat means a duplicate
+                        // declaration, which the compiler already reports (CS0111).
+                        if (!addedHintNames.Add(hintName))
+                        {
+                            continue;
+                        }
 
-                        string hintName = count == 0
-                            ? baseHintName
-                            : HintNameFactory.Create(result.Model, count);
-
-                        hintNameCounts[baseHintName] = count + 1;
                         spc.AddSource(hintName, source);
                     }
                 }

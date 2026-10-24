@@ -1,72 +1,133 @@
 using System;
+using System.Globalization;
+using System.Text;
 using SourceGenGuard.Model;
 
 namespace SourceGenGuard.Emit
 {
     /// <summary>
-    /// Creates deterministic hint names for generated source files.
+    /// Creates deterministic, unique hint names for generated source files.
     /// </summary>
-    public static class HintNameFactory
+    internal static class HintNameFactory
     {
+        /// <summary>Maximum total length of a hint name, including the <c>.g.cs</c> suffix.</summary>
+        private const int _maxLength = 200;
+
+        private const string _extension = ".g.cs";
+
+        private const uint _fnvOffsetBasis = 2166136261;
+
+        private const uint _fnvPrime = 16777619;
+
         /// <summary>
-        /// Creates a hint name for the generated file corresponding to <paramref name="model"/>.
-        /// The name follows the pattern <c>{Namespace}.{Type}.{Method}.g.cs</c>.
+        /// Creates the hint name for the generated file corresponding to <paramref name="model"/>.
+        /// The name is <c>{Namespace}.{ContainingType}.{Method}_{hash}.g.cs</c>, where <c>hash</c> is
+        /// the FNV-1a hash of the full method signature, so overloads never collide. The base part
+        /// is truncated first when the total length would exceed 200 characters.
         /// </summary>
         /// <param name="model">The guarded method model.</param>
-        /// <returns>A hint name ending in <c>.g.cs</c>.</returns>
+        /// <returns>A hint name made of letters, digits, <c>.</c>, <c>_</c> and <c>-</c>, ending in <c>.g.cs</c>.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
         public static string Create(GuardedMethodModel model)
         {
             if (model is null)
+            {
                 throw new ArgumentNullException(nameof(model));
+            }
 
-            string prefix = string.IsNullOrEmpty(model.Namespace)
-                ? ""
-                : model.Namespace + ".";
+            string methodName = ParseMethodName(model.MethodSignature);
+            string qualifiedName = string.IsNullOrEmpty(model.Namespace)
+                ? model.ContainingTypeName + "." + methodName
+                : model.Namespace + "." + model.ContainingTypeName + "." + methodName;
 
-            // Sanitize characters that are invalid in hint names (e.g. angle brackets from generics).
-            string typeName = SanitizeHintName(model.ContainingTypeName);
+            string suffix = "_" + Fnv1a32(model.MethodSignature).ToString("x8", CultureInfo.InvariantCulture) + _extension;
+            string baseName = Sanitize(qualifiedName);
 
-            return prefix + typeName + "." + model.MethodName + ".g.cs";
+            int maxBaseLength = _maxLength - suffix.Length;
+            if (baseName.Length > maxBaseLength)
+            {
+                baseName = baseName.Substring(0, maxBaseLength);
+            }
+
+            return baseName + suffix;
         }
 
         /// <summary>
-        /// Creates a hint name for an overloaded method, using a disambiguating index.
+        /// Extracts the simple method name: the identifier before the first <c>(</c>, without a type parameter list.
         /// </summary>
-        /// <param name="model">The guarded method model.</param>
-        /// <param name="overloadIndex">Zero-based index among overloads of the same name.</param>
-        /// <returns>A hint name ending in <c>.g.cs</c>.</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
-        public static string Create(GuardedMethodModel model, int overloadIndex)
+        private static string ParseMethodName(string signature)
         {
-            if (model is null)
-                throw new ArgumentNullException(nameof(model));
+            int paren = signature.IndexOf('(');
+            string head = (paren < 0 ? signature : signature.Substring(0, paren)).TrimEnd();
 
-            string prefix = string.IsNullOrEmpty(model.Namespace)
-                ? ""
-                : model.Namespace + ".";
+            if (head.EndsWith(">", StringComparison.Ordinal))
+            {
+                int depth = 0;
+                for (int i = head.Length - 1; i >= 0; i--)
+                {
+                    if (head[i] == '>')
+                    {
+                        depth++;
+                    }
+                    else if (head[i] == '<' && --depth == 0)
+                    {
+                        head = head.Substring(0, i).TrimEnd();
+                        break;
+                    }
+                }
+            }
 
-            string typeName = SanitizeHintName(model.ContainingTypeName);
+            int start = head.Length;
+            while (start > 0 && IsIdentifierChar(head[start - 1]))
+            {
+                start--;
+            }
 
-            if (overloadIndex <= 0)
-                return prefix + typeName + "." + model.MethodName + ".g.cs";
-
-            return prefix + typeName + "." + model.MethodName + "_" + overloadIndex + ".g.cs";
+            return head.Substring(start);
         }
 
-        private static string SanitizeHintName(string name)
+        private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '@';
+
+        /// <summary>
+        /// Replaces characters that are not allowed in hint names: <c>+</c> becomes <c>.</c>,
+        /// and any other character outside letters, digits, <c>.</c>, <c>_</c> and <c>-</c> becomes <c>_</c>.
+        /// </summary>
+        private static string Sanitize(string name)
         {
-            // Replace characters invalid in hint names: < > , with underscores.
-            var sb = new System.Text.StringBuilder(name.Length);
-            for (int i = 0; i < name.Length; i++)
+            var sb = new StringBuilder(name.Length);
+            foreach (char c in name)
             {
-                char c = name[i];
-                if (c == '<' || c == '>' || c == ',')
-                    sb.Append('_');
-                else
+                if (c == '+')
+                {
+                    sb.Append('.');
+                }
+                else if (char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-')
+                {
                     sb.Append(c);
+                }
+                else
+                {
+                    sb.Append('_');
+                }
             }
-            return sb.ToString();
+
+            return sb.ToString().TrimStart('.');
+        }
+
+        /// <summary>Computes the 32-bit FNV-1a hash of <paramref name="text"/> over its UTF-16 code units.</summary>
+        private static uint Fnv1a32(string text)
+        {
+            unchecked
+            {
+                uint hash = _fnvOffsetBasis;
+                foreach (char c in text)
+                {
+                    hash ^= c;
+                    hash *= _fnvPrime;
+                }
+
+                return hash;
+            }
         }
     }
 }

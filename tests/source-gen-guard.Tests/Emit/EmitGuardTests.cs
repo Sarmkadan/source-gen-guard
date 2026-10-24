@@ -204,8 +204,72 @@ public class EmitGuardTests
 
         string hintName = HintNameFactory.Create(model);
 
-        Assert.Equal("Demo.OrderService.PlaceOrder.g.cs", hintName);
+        Assert.Equal("Demo.OrderService.PlaceOrder_9aac1c33.g.cs", hintName);
     }
+
+    [Fact]
+    public void HintNameFactory_Create_Overloads_GetDifferentNames()
+    {
+        var first = CreateMethodModel("public partial void Run(int a)");
+        var second = CreateMethodModel("public partial void Run(string a)");
+
+        Assert.NotEqual(HintNameFactory.Create(first), HintNameFactory.Create(second));
+    }
+
+    [Fact]
+    public void HintNameFactory_Create_GenericMethod_StripsTypeParameters()
+    {
+        var model = CreateMethodModel("public partial void Run<T>(T value)");
+
+        string hintName = HintNameFactory.Create(model);
+
+        Assert.StartsWith("Demo.OrderService.Run_", hintName, StringComparison.Ordinal);
+        Assert.DoesNotContain("<", hintName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HintNameFactory_Create_SanitizesNestedAndGenericContainingTypes()
+    {
+        var model = new GuardedMethodModel(
+            @namespace: "Demo",
+            containingTypeName: "Outer<T>+Inner",
+            methodName: "Run",
+            methodSignature: "public partial void Run()",
+            parameterNames: Array.Empty<string>(),
+            rules: Array.Empty<GuardRule>());
+
+        string hintName = HintNameFactory.Create(model);
+
+        Assert.StartsWith("Demo.Outer_T_.Inner.Run_", hintName, StringComparison.Ordinal);
+        Assert.Matches("^[A-Za-z0-9._-]+$", hintName);
+    }
+
+    [Fact]
+    public void HintNameFactory_Create_LongName_TruncatesBaseAndKeepsHash()
+    {
+        string longNamespace = new string('N', 300);
+        var model = new GuardedMethodModel(
+            @namespace: longNamespace,
+            containingTypeName: "Service",
+            methodName: "Run",
+            methodSignature: "public partial void Run()",
+            parameterNames: Array.Empty<string>(),
+            rules: Array.Empty<GuardRule>());
+
+        string hintName = HintNameFactory.Create(model);
+
+        Assert.Equal(200, hintName.Length);
+        Assert.EndsWith("_263d8b2b.g.cs", hintName, StringComparison.Ordinal);
+    }
+
+    private static GuardedMethodModel CreateMethodModel(string methodSignature) =>
+        new GuardedMethodModel(
+            @namespace: "Demo",
+            containingTypeName: "OrderService",
+            methodName: "Run",
+            methodSignature: methodSignature,
+            parameterNames: Array.Empty<string>(),
+            rules: Array.Empty<GuardRule>());
 
     [Fact]
     public void HintNameFactory_Create_GlobalNamespace_OmitsPrefix()
@@ -220,6 +284,6 @@ public class EmitGuardTests
 
         string hintName = HintNameFactory.Create(model);
 
-        Assert.Equal("Service.Run.g.cs", hintName);
+        Assert.Equal("Service.Run_263d8b2b.g.cs", hintName);
     }
 }

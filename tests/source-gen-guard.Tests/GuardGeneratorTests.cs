@@ -58,7 +58,7 @@ namespace Demo
             "Expected zero Error diagnostics but got:\n" +
             string.Join("\n", errors.Select(d => d.ToString())));
 
-        var guardFile = Assert.Single(sources.Where(s => s.HintName.EndsWith(".Run.g.cs", StringComparison.Ordinal)));
+        var guardFile = Assert.Single(sources.Where(s => s.HintName.StartsWith("Demo.Outer_T_.Inner.Run_", StringComparison.Ordinal)));
         Assert.Contains("partial class Outer<T>", guardFile.SourceText.ToString());
         Assert.Contains("    partial class Inner", guardFile.SourceText.ToString());
     }
