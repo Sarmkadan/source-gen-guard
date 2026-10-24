@@ -118,7 +118,7 @@ namespace SourceGenGuard.Emit
                     return EmitRange(rule);
 
                 default:
-                    throw new ArgumentException("Unknown guard kind: " + rule.Kind, nameof(rule));
+                    throw new ArgumentOutOfRangeException(nameof(rule), rule.Kind, "Unknown guard kind.");
             }
         }
 
@@ -141,7 +141,36 @@ namespace SourceGenGuard.Emit
         private static string EmitPositive(GuardRule rule)
         {
             string p = "@" + rule.ParameterName;
-            return "if (" + p + " <= 0) throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be positive.\");";
+            // `x <= 0` on an unsigned type triggers CS0652 in consumer code, so test equality instead.
+            string check = IsUnsignedType(rule.ParameterType) ? " == 0" : " <= 0";
+            return "if (" + p + check + ") throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be positive.\");";
+        }
+
+        private static bool IsUnsignedType(string parameterType)
+        {
+            string t = parameterType;
+            if (t.StartsWith("global::", StringComparison.Ordinal))
+                t = t.Substring("global::".Length);
+            if (t.StartsWith("System.", StringComparison.Ordinal))
+                t = t.Substring("System.".Length);
+
+            switch (t)
+            {
+                case "byte":
+                case "Byte":
+                case "ushort":
+                case "UInt16":
+                case "uint":
+                case "UInt32":
+                case "ulong":
+                case "UInt64":
+                case "nuint":
+                case "UIntPtr":
+                    return true;
+
+                default:
+                    return false;
+            }
         }
 
         private static string EmitRange(GuardRule rule)
