@@ -17,7 +17,7 @@ dotnet format --verify-no-changes              # style check (matches .editorcon
 Pipeline (all inside `src/source-gen-guard/`):
 
 1. `GuardGenerator` (`IIncrementalGenerator`) - entry point. Registers post-init attribute source, then a `ForAttributeWithMetadataName` provider over `[Guarded]` methods.
-2. `Model/GuardedMethodModel`, `Model/GuardRule` - immutable, equatable, symbol-free models. These are the cache keys of the incremental pipeline. Never put `ISymbol` or `SyntaxNode` in them.
+2. `Model/GuardedMethodModel`, `Model/GuardRule` - immutable, equatable, symbol-free models. These are the cache keys of the incremental pipeline. Never put `ISymbol` or `SyntaxNode` in them. `Model/GuardKindCompatibility` is a static helper (not a cache key) that takes `ITypeSymbol` to decide SGG0002 applicability and name attributes for its message.
 3. `Emit/IGuardEmitter` + `ThrowingGuardEmitter` - turn a model into C# source text. Pure string output, deterministic.
 4. `Diagnostics/GuardDiagnostics` - `DiagnosticDescriptor`s, ids `SGG0001..`.
 5. `Attributes/GuardAttributes.cs` - attribute definitions. Also embedded as source into the consumer via post-init output so no runtime dll is needed.
