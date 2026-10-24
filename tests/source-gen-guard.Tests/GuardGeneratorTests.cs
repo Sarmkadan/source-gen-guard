@@ -30,6 +30,40 @@ namespace Demo
 }";
 
     [Fact]
+    public void NestedType_InGenericOuter_GeneratesCompilableCode()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Outer<T>
+    {
+        public partial class Inner
+        {
+            [Guarded]
+            public partial void Run([NotNull] string s);
+
+            private void RunCore(string s) { }
+        }
+    }
+}";
+
+        var (output, sources) = GeneratorTestHelper.Run(source);
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardFile = Assert.Single(sources.Where(s => s.HintName.EndsWith(".Run.g.cs", StringComparison.Ordinal)));
+        Assert.Contains("partial class Outer<T>", guardFile.SourceText.ToString());
+        Assert.Contains("    partial class Inner", guardFile.SourceText.ToString());
+    }
+
+    [Fact]
     public void Output_HasNoErrorDiagnostics()
     {
         var (output, _) = GeneratorTestHelper.Run(PlaceOrderSource);

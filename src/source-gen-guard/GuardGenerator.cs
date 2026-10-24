@@ -119,17 +119,7 @@ namespace SourceGenGuard
                 ? method.ContainingType.ContainingNamespace.ToDisplayString()
                 : "";
 
-            string typeName = method.ContainingType.Name;
-            if (method.ContainingType.TypeParameters.Length > 0)
-            {
-                typeName += "<";
-                for (int i = 0; i < method.ContainingType.TypeParameters.Length; i++)
-                {
-                    if (i > 0) typeName += ", ";
-                    typeName += method.ContainingType.TypeParameters[i].Name;
-                }
-                typeName += ">";
-            }
+            string typeName = BuildContainingTypeName(method.ContainingType);
 
             var rules = new List<GuardRule>();
             var parameterNames = new List<string>();
@@ -192,6 +182,33 @@ namespace SourceGenGuard
                 rules);
 
             return new GuardedMethodResult(model, null);
+        }
+
+        /// <summary>
+        /// Builds the containing type chain from outermost to innermost, joined by <c>+</c>
+        /// (e.g. <c>Outer&lt;T&gt;+Inner</c>), with each segment carrying its type parameters.
+        /// </summary>
+        private static string BuildContainingTypeName(INamedTypeSymbol containingType)
+        {
+            var segments = new List<string>();
+            for (INamedTypeSymbol? current = containingType; current != null; current = current.ContainingType)
+            {
+                string segment = current.Name;
+                if (current.TypeParameters.Length > 0)
+                {
+                    var parameters = new List<string>();
+                    foreach (var typeParameter in current.TypeParameters)
+                    {
+                        parameters.Add(typeParameter.Name);
+                    }
+
+                    segment += "<" + string.Join(", ", parameters) + ">";
+                }
+
+                segments.Insert(0, segment);
+            }
+
+            return string.Join("+", segments);
         }
 
         private static string BuildSignature(MethodDeclarationSyntax syntax, IMethodSymbol method, string returnType)
