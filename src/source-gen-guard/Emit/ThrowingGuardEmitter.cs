@@ -131,7 +131,11 @@ namespace SourceGenGuard.Emit
         private static string EmitNotEmpty(GuardRule rule)
         {
             string p = "@" + rule.ParameterName;
-            return "if (string.IsNullOrWhiteSpace(" + p + ")) throw new global::System.ArgumentException(\"Value cannot be null or whitespace.\", nameof(" + p + "));";
+            bool allowWhitespace = rule.Arguments.Count > 0 && rule.Arguments[0] == "true";
+            if (allowWhitespace)
+                return "if (string.IsNullOrEmpty(" + p + ")) throw new global::System.ArgumentException(\"Value cannot be null or empty.\", nameof(" + p + "));";
+
+            return "if (string.IsNullOrWhiteSpace(" + p + ")) throw new global::System.ArgumentException(\"Value cannot be null, empty or whitespace.\", nameof(" + p + "));";
         }
 
         private static string EmitPositive(GuardRule rule)
