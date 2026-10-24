@@ -30,7 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="source-gen-guard.Tests" />
+    <InternalsVisibleTo Include="SourceGenGuard.Tests" />
   </ItemGroup>
 
   <ItemGroup>

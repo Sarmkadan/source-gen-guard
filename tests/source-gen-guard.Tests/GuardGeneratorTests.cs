@@ -49,7 +49,8 @@ namespace Demo
     }
 }";
 
-        var (output, sources) = GeneratorTestHelper.Run(source);
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -66,7 +67,7 @@ namespace Demo
     [Fact]
     public void Output_HasNoErrorDiagnostics()
     {
-        var (output, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (output, _, _) = GeneratorTestHelper.Run(PlaceOrderSource);
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -80,7 +81,8 @@ namespace Demo
     [Fact]
     public void Attributes_File_IsGenerated()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         Assert.Contains(sources,
             s => s.HintName == GuardGenerator.AttributesHintName);
@@ -89,7 +91,8 @@ namespace Demo
     [Fact]
     public void PlaceOrder_ExactlyOneGuardFile_IsGenerated()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var guardFiles = sources
             .Where(s => s.HintName != GuardGenerator.AttributesHintName)
@@ -102,7 +105,8 @@ namespace Demo
     [Fact]
     public void PlaceOrder_ContainsNotNullGuard()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var guardSource = sources
             .First(s => s.HintName.Contains("Demo.OrderService.PlaceOrder"))
@@ -114,7 +118,8 @@ namespace Demo
     [Fact]
     public void PlaceOrder_ContainsNotEmptyGuard()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var guardSource = sources
             .First(s => s.HintName.Contains("Demo.OrderService.PlaceOrder"))
@@ -126,7 +131,8 @@ namespace Demo
     [Fact]
     public void PlaceOrder_ContainsPositiveGuard()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var guardSource = sources
             .First(s => s.HintName.Contains("Demo.OrderService.PlaceOrder"))
@@ -138,7 +144,8 @@ namespace Demo
     [Fact]
     public void PlaceOrder_ContainsRangeGuard()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var guardSource = sources
             .First(s => s.HintName.Contains("Demo.OrderService.PlaceOrder"))
@@ -153,7 +160,8 @@ namespace Demo
     [Fact]
     public void PlaceOrder_ContainsCoreCall()
     {
-        var (_, sources) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (_, runResult, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var guardSource = sources
             .First(s => s.HintName.Contains("Demo.OrderService.PlaceOrder"))
@@ -182,7 +190,8 @@ namespace Demo
     }
 }";
 
-        var (output, sources) = GeneratorTestHelper.Run(source);
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -210,7 +219,8 @@ public partial class GlobalService
     private void RunCore(object item) { }
 }";
 
-        var (output, sources) = GeneratorTestHelper.Run(source);
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -237,7 +247,8 @@ namespace Containers
     }
 }";
 
-        var (output, sources) = GeneratorTestHelper.Run(source);
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -264,7 +275,8 @@ namespace Demo
     }
 }";
 
-        var (output, sources) = GeneratorTestHelper.Run(source);
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -285,7 +297,7 @@ namespace Demo
     [Fact]
     public void Runtime_NullCustomer_ThrowsArgumentNullException()
     {
-        var (output, _) = GeneratorTestHelper.Run(PlaceOrderSource);
+        var (output, _, _) = GeneratorTestHelper.Run(PlaceOrderSource);
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -337,7 +349,8 @@ namespace Demo
     }
 }";
 
-        var (output, sources) = GeneratorTestHelper.Run(source);
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         var errors = output.GetDiagnostics()
             .Where(d => d.Severity == DiagnosticSeverity.Error)
@@ -371,8 +384,8 @@ namespace Demo
     }
 }";
 
-        var (_, sources) = GeneratorTestHelper.Run(source);
-        var diagnostics = GeneratorTestHelper.RunForDiagnostics(source);
+        var (_, runResult, diagnostics) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
 
         Assert.Single(diagnostics.Where(d => d.Id == "SGG0004"));
         Assert.DoesNotContain(diagnostics, d => d.Id == "SGG0001");
