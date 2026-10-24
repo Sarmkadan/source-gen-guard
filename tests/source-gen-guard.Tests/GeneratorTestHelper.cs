@@ -31,30 +31,74 @@ internal static class GeneratorTestHelper
         string source,
         bool trackSteps = false)
     {
-        var syntaxTree = CSharpSyntaxTree.ParseText(
-            source,
-            CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest));
+        var (outputCompilation, _, runResult, generatorDiagnostics) =
+            RunWithDriver(CreateCompilation(source), trackSteps);
 
-        var compilation = CSharpCompilation.Create(
-            assemblyName: "TestAssembly",
-            syntaxTrees: new[] { syntaxTree },
-            references: _references,
-            options: new CSharpCompilationOptions(
-                OutputKind.DynamicallyLinkedLibrary,
-                nullableContextOptions: NullableContextOptions.Enable));
+        return (outputCompilation, runResult, generatorDiagnostics);
+    }
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
-            new[] { new GuardGenerator().AsSourceGenerator() },
-            driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None,
-                trackIncrementalGeneratorSteps: trackSteps));
+    /// <summary>
+    /// Runs the <see cref="GuardGenerator"/> on an existing compilation and also returns the driver,
+    /// so the caller can run it again against a modified compilation (incremental re-runs).
+    /// </summary>
+    /// <param name="compilation">The input compilation, without generated sources.</param>
+    /// <param name="trackSteps">Whether the driver tracks incremental generator steps.</param>
+    /// <returns>
+    /// The output compilation, the driver after this run, the driver run result,
+    /// and the diagnostics reported while running the generator.
+    /// </returns>
+    public static (Compilation OutputCompilation, GeneratorDriver Driver, GeneratorDriverRunResult RunResult, ImmutableArray<Diagnostic> GeneratorDiagnostics) RunWithDriver(
+        Compilation compilation,
+        bool trackSteps)
+    {
+        GeneratorDriver driver = CreateDriver(trackSteps);
 
         driver = driver.RunGeneratorsAndUpdateCompilation(
             compilation,
             out var outputCompilation,
             out var generatorDiagnostics);
 
-        return (outputCompilation, driver.GetRunResult(), generatorDiagnostics);
+        return (outputCompilation, driver, driver.GetRunResult(), generatorDiagnostics);
+    }
+
+    /// <summary>
+    /// Creates a compilation of <paramref name="source"/> with the shared BCL references and nullable enabled.
+    /// Each call parses the text again, so two calls yield distinct syntax trees with identical content.
+    /// </summary>
+    /// <param name="source">C# source of the test compilation.</param>
+    public static CSharpCompilation CreateCompilation(string source)
+    {
+        return CSharpCompilation.Create(
+            assemblyName: "TestAssembly",
+            syntaxTrees: new[] { ParseTree(source) },
+            references: _references,
+            options: new CSharpCompilationOptions(
+                OutputKind.DynamicallyLinkedLibrary,
+                nullableContextOptions: NullableContextOptions.Enable));
+    }
+
+    /// <summary>
+    /// Parses C# source with the language version the test compilations use.
+    /// </summary>
+    /// <param name="source">C# source text.</param>
+    public static SyntaxTree ParseTree(string source)
+    {
+        return CSharpSyntaxTree.ParseText(
+            source,
+            CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest));
+    }
+
+    /// <summary>
+    /// Creates a driver that runs only <see cref="GuardGenerator"/>.
+    /// </summary>
+    /// <param name="trackSteps">Whether the driver tracks incremental generator steps.</param>
+    public static GeneratorDriver CreateDriver(bool trackSteps)
+    {
+        return CSharpGeneratorDriver.Create(
+            new[] { new GuardGenerator().AsSourceGenerator() },
+            driverOptions: new GeneratorDriverOptions(
+                IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: trackSteps));
     }
 
     /// <summary>

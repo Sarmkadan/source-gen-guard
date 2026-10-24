@@ -41,6 +41,7 @@ namespace SourceGenGuard
                     AttributeSource.GuardedAttributeMetadataName,
                     predicate: static (node, _) => node is MethodDeclarationSyntax or ConstructorDeclarationSyntax,
                     transform: static (ctx, ct) => ExtractModel(ctx, ct))
+                .WithTrackingName("GuardedMethods")
                 .Where(static r => r.Model != null || !r.Diagnostics.IsEmpty)
                 .Collect();
 
