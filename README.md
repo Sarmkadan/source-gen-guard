@@ -173,38 +173,99 @@ Generated: `if (@event is null) throw new global::System.ArgumentNullException(n
 ### Limitations
 
 - **Non-void return types**: The emitter always calls `MethodNameCore(...)` as a statement without `return`. Methods with a non-void return type will not compile because the generated body does not return the Core method's result. Use `[Guarded]` only on `void` methods for now.
-- **Constructors**: The `[Guarded]` attribute targets `AttributeTargets.Constructor`, but the generator's syntax predicate only matches `MethodDeclarationSyntax`. Constructors annotated with `[Guarded]` are silently ignored.
+- **Constructors**: `[Guarded]` constructors must be instance constructors with a block body (otherwise SGG0004). The generator emits a private `ValidateArguments(...)` helper with the guards; the constructor must call it as its first statement, which the generator does not check.
 - **Nested types**: The generator emits a single `partial class` wrapper for the immediate containing type. If your class is nested inside another type, the generated file will not compile because it lacks the outer type declaration.
-- **`[NotEmpty(AllowWhitespace = true)]`**: The property is declared on the attribute but the generator does not read it; the emitted check is always `string.IsNullOrWhiteSpace`.
+- **`[NotEmpty(AllowWhitespace = true)]`**: the emitted check is `string.IsNullOrEmpty`, so whitespace-only strings pass. Without the property the check is `string.IsNullOrWhiteSpace`.
 
 ## Configuration
 
-MSBuild properties are passed to the generator through `build/SourceGenGuard.props`, which ships in the package and is imported automatically.
+Set these in the consuming project. They reach the generator through `build/SourceGenGuard.props`, which ships in the package and is imported automatically.
+
+```xml
+<PropertyGroup>
+  <!-- Optional. Default: Core. Generated methods forward to {Method}Impl(...) with this value. -->
+  <SourceGenGuard_CoreMethodSuffix>Impl</SourceGenGuard_CoreMethodSuffix>
+  <!-- Optional. Default: true. Informational only, see the table. -->
+  <SourceGenGuard_EmitAttributes>true</SourceGenGuard_EmitAttributes>
+</PropertyGroup>
+```
 
 | Property | Default | Meaning |
 |---|---|---|
-| `SourceGenGuard_CoreMethodSuffix` | `Core` | Suffix of the core method that the generated partial method forwards to. Must be a C# identifier suffix (`^[A-Za-z_][A-Za-z0-9_]*$`); invalid values fall back to `Core`. |
-| `SourceGenGuard_EmitAttributes` | `true` | Read by the generator but not acted on. Use the define below to exclude the attributes. |
+| `SourceGenGuard_CoreMethodSuffix` | `Core` | Suffix of the core method that a generated method forwards to, as `{Method}{suffix}(...)`. Must match `^[A-Za-z_][A-Za-z0-9_]*$`. Invalid values (after trimming) silently fall back to `Core`. |
+| `SourceGenGuard_EmitAttributes` | `true` | Informational only. The generator reads it but does not change its output, so setting it to `false` does not remove the attributes. Use the define below instead. |
 
-To ship your own copy of the attributes, define `SOURCEGENGUARD_EXCLUDE_ATTRIBUTES` in the consumer project. The generator then emits no attribute declarations, so your own declarations must provide the same attribute types in the `SourceGenGuard` namespace.
+### Excluding the embedded attributes
+
+The attributes are embedded into each consumer compilation as `internal sealed` classes, wrapped in `#if !SOURCEGENGUARD_EXCLUDE_ATTRIBUTES`. To supply your own declarations, define the symbol. Keep `$(DefineConstants)` so the default constants stay defined:
+
+```xml
+<PropertyGroup>
+  <DefineConstants>$(DefineConstants);SOURCEGENGUARD_EXCLUDE_ATTRIBUTES</DefineConstants>
+</PropertyGroup>
+```
+
+Your declarations must then provide `GuardedAttribute`, `NotNullAttribute`, `NotEmptyAttribute` (with an `AllowWhitespace` property), `RangeAttribute` (a `double min, double max` constructor), and `PositiveAttribute`, all in the `SourceGenGuard` namespace. Without them the build fails with CS0246.
 
 ## API overview
 
+### Attributes
+
+All attributes are in the `SourceGenGuard` namespace. Your code uses them like normal attributes, but you do not reference a package assembly for them: the generator adds `internal sealed` copies to your compilation, so they are only visible inside your own assembly. To replace those copies, see [Excluding the embedded attributes](#excluding-the-embedded-attributes).
+
 | Attribute | Target | Generated check |
 |---|---|---|
-| `[Guarded]` | method | Marks a partial method for generation |
+| `[Guarded]` | method or constructor | Marks a `partial` method for generation. On a constructor, generates a private `ValidateArguments(...)` helper that the constructor must call (see SGG0004). |
 | `[NotNull]` | reference-type parameter | `ArgumentNullException` when null |
-| `[NotEmpty]` | `string` parameter | `ArgumentException` when null/whitespace |
-| `[Range(min, max)]` | numeric parameter | `ArgumentOutOfRangeException` outside inclusive bounds |
-| `[Positive]` | numeric parameter | `ArgumentOutOfRangeException` when `<= 0` |
+| `[NotEmpty]` | `string` parameter | `ArgumentException` when null or whitespace. With `AllowWhitespace = true`, only null or empty is rejected. |
+| `[Range(min, max)]` | numeric parameter | `ArgumentOutOfRangeException` outside the inclusive `min`..`max` bounds |
+| `[Positive]` | numeric parameter | `ArgumentOutOfRangeException` when `<= 0` (`== 0` for unsigned types) |
 
-Diagnostics:
+### Diagnostics
 
-| Id | Severity | Meaning |
-|---|---|---|
-| `SGG0001` | Error | `[Guarded]` method is not `partial` |
-| `SGG0002` | Error | Guard attribute applied to an incompatible parameter type |
-| `SGG0003` | Warning | Guard attribute on a method without `[Guarded]` |
+The table matches `src/source-gen-guard/AnalyzerReleases.Unshipped.md`. Ids are append-only, so new diagnostics get new ids.
+
+| Id | Severity | Message format | How to fix |
+|---|---|---|---|
+| `SGG0001` | Error | `Method '{0}' is marked [Guarded] but is not declared partial` | Add `partial` to the method and to its containing class. |
+| `SGG0002` | Error | `[{0}] cannot be applied to parameter '{1}' of type '{2}'` | Use the guard that fits the type (`NotNull` for reference types, `NotEmpty` for `string`, `Range` or `Positive` for numeric types), or remove the attribute. |
+| `SGG0003` | Warning | `Parameter '{0}' has a guard attribute but its method is not marked [Guarded]` | Add `[Guarded]` to the method, or remove the guard attribute. |
+| `SGG0004` | Error | `Constructor of '{0}' is marked [Guarded] but must be an instance constructor with a block body that calls ValidateArguments` | Make it a non-static constructor with a `{ }` body, and call `ValidateArguments(...)` with its parameters as the first statement. |
+
+## How it works
+
+- **Attributes are embedded, not referenced.** A post-init output adds `SourceGenGuard.Attributes.g.cs` to every consumer compilation. The package contains the analyzer DLL and the props file, with no runtime DLL, so nothing is added to your published output.
+- **Discovery uses `ForAttributeWithMetadataName`** on `SourceGenGuard.GuardedAttribute`. A cheap syntax predicate (method or constructor declarations only) runs first, so symbols are read only for matching declarations. Orphaned guard attributes (SGG0003) are found by a separate provider per attribute.
+- **The model is symbol-free and cached.** `GuardedMethodModelFactory` and `GuardRuleFactory` read symbols once and produce `GuardedMethodModel` and `GuardRule`: sealed, `IEquatable<T>`, plain strings. Those are the incremental cache keys, so unrelated edits do not re-run emission. The MSBuild options come from their own provider and are compared by value.
+- **The emitter writes plain text.** `ThrowingGuardEmitter` turns a model into source: deterministic, with `\n` line endings. A generated method forwards to `{Method}{CoreMethodSuffix}(...)`; a generated constructor helper is `private void ValidateArguments(...)`.
+- **Hint names are `{Namespace}.{Type}.{Method}_{hash}.g.cs`.** `hash` is the 8-digit FNV-1a hash of the full method signature, so overloads never collide. Names are capped at 200 characters by truncating the base name.
+- **Inspect the output** by enabling compiler-generated file output:
+
+```xml
+<PropertyGroup>
+  <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+</PropertyGroup>
+```
+
+After a rebuild, the generated files are in `obj/<Configuration>/<TargetFramework>/generated/SourceGenGuard/SourceGenGuard.GuardGenerator/`.
+
+## Troubleshooting
+
+### Partial method has no implementation (`The name 'XCore' does not exist`)
+
+The generated body calls the core method, so a missing core method shows up as CS0103 in the generated file, not as a partial-method error. Cause: no method named `{Method}{SourceGenGuard_CoreMethodSuffix}` exists with the same parameters in the same order. Fix: add the core method (for `PlaceOrder`, `private void PlaceOrderCore(...)`), or set `SourceGenGuard_CoreMethodSuffix` to match the name you used. A misspelled suffix falls back to `Core` without a warning, so check that value too.
+
+### CS8795: partial method must have an implementation part
+
+This means no generator produced the implementation. Check that the method has `[Guarded]`, and that the `SourceGenGuard` package is referenced. This error is what you get if the generator is not loaded at all.
+
+### The IDE does not pick up the generator
+
+Build from the command line first. If `dotnet build` passes and the IDE still shows errors, restart the IDE (or reload the project). If stale errors remain, delete `obj/` and rebuild. The command-line build is the reference.
+
+### Consuming from a `netstandard2.0` library
+
+`netstandard2.0` projects default to C# 7.3, but the generated partial methods use C# 9 syntax, so the build fails with CS8370 ("extended partial methods"). Fix: set `<LangVersion>latest</LangVersion>` (or at least `9.0`) in the consuming project. The generator itself is unaffected.
 
 ## Contributing
 

@@ -8,4 +8,12 @@
 6. Use conventional commit messages (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
 7. Open a PR against `main`; CI must be green.
 
+To run only the incremental-pipeline tests (`GuardGeneratorIncrementalTests`, which check that cached step outputs are reused):
+
+```sh
+dotnet test --filter FullyQualifiedName~GuardGeneratorIncrementalTests
+```
+
+If one of them fails after a change, a model type probably gained a symbol reference or lost its value equality. Check `GuardedMethodModel`, `GuardRule` and `GuardGeneratorOptions`.
+
 By contributing you agree your changes are licensed under the MIT license.
