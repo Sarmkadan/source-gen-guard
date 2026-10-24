@@ -1,0 +1,204 @@
+using Microsoft.CodeAnalysis;
+using SourceGenGuard.Diagnostics;
+
+namespace SourceGenGuard.Tests.Diagnostics;
+
+/// <summary>
+/// Verifies that every descriptor in <see cref="GuardDiagnostics"/> is reported by <see cref="GuardGenerator"/>
+/// with the expected severity, message and location.
+/// </summary>
+public class GuardGeneratorDiagnosticsTests
+{
+    [Fact]
+    public void SGG0001_NonPartialGuardedMethod_ReportsError()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Service
+    {
+        [Guarded]
+        public void Foo([NotNull] object o) { }
+    }
+}";
+
+        var (_, runResult, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.MethodMustBePartial.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("'Foo'", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public void Foo(", "Foo");
+
+        // Only the attributes file is generated: no partial body is emitted for a non-partial method.
+        var hintNames = runResult.Results[0].GeneratedSources.Select(s => s.HintName).ToList();
+        Assert.Equal(new[] { GuardGenerator.AttributesHintName }, hintNames);
+    }
+
+    [Theory]
+    [InlineData("public partial void Foo([NotEmpty] int n);", "NotEmpty", "n", "int")]
+    [InlineData("public partial void Foo([Positive] string s);", "Positive", "s", "string")]
+    [InlineData("public partial void Foo([NotNull] int n);", "NotNull", "n", "int")]
+    public void SGG0002_IncompatibleGuard_ReportsError(string declaration, string attribute, string parameter, string type)
+    {
+        string source = GuardedMethodSource(declaration);
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.IncompatibleParameterType.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"[{attribute}] cannot be applied to parameter '{parameter}' of type '{type}'",
+            diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, declaration, attribute);
+    }
+
+    [Theory]
+    [InlineData("public partial void Foo([NotNull] int? n);")]
+    [InlineData("public partial void Foo<T>([NotNull] T t);")]
+    [InlineData("public partial void Foo([Range(1, 5)] decimal d);")]
+    public void SGG0002_CompatibleGuard_IsNotReported(string declaration)
+    {
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(GuardedMethodSource(declaration));
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == GuardDiagnostics.IncompatibleParameterType.Id);
+    }
+
+    [Fact]
+    public void SGG0003_GuardOnNonGuardedMethod_ReportsWarning()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Service
+    {
+        public void Bar([NotNull] object o) { }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardWithoutGuardedMethod.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Contains("'o'", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public void Bar(", "o");
+    }
+
+    [Fact]
+    public void SGG0003_ParameterWithTwoGuards_ReportsOnce()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Service
+    {
+        public void Baz([NotNull, NotEmpty] string s) { }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardWithoutGuardedMethod.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Contains("'s'", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public void Baz(", "s");
+    }
+
+    [Fact]
+    public void CorrectGuardedPartialMethod_ReportsNoDiagnostics()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Service
+    {
+        [Guarded]
+        public partial void Foo([NotNull] object o);
+
+        private void FooCore(object o) { }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void SGG0004_ExpressionBodiedGuardedConstructor_ReportsError()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Account
+    {
+        private readonly string _owner;
+
+        [Guarded]
+        public Account(string owner) => _owner = owner;
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.ConstructorMustHaveBody.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("'Account'", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public Account(", "Account");
+    }
+
+    /// <summary>
+    /// Wraps a single <c>[Guarded]</c> method declaration in a partial class inside namespace <c>Demo</c>.
+    /// </summary>
+    private static string GuardedMethodSource(string declaration) => @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Service
+    {
+        [Guarded]
+        " + declaration + @"
+    }
+}";
+
+    /// <summary>
+    /// Asserts that <paramref name="diagnostic"/> is located inside <paramref name="source"/>, on the line
+    /// containing <paramref name="marker"/>, and that its span covers exactly <paramref name="expectedText"/>.
+    /// </summary>
+    private static void AssertReportedAt(Diagnostic diagnostic, string source, string marker, string expectedText)
+    {
+        Assert.True(diagnostic.Location.IsInSource, "Diagnostic location must be inside the test source.");
+
+        FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
+        Assert.Equal(LineOf(source, marker), span.StartLinePosition.Line);
+
+        string spanText = diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan);
+        Assert.Equal(expectedText, spanText);
+    }
+
+    /// <summary>
+    /// Returns the zero-based line index of the single line in <paramref name="source"/> that contains <paramref name="marker"/>.
+    /// </summary>
+    private static int LineOf(string source, string marker)
+    {
+        string[] lines = source.Split('\n');
+        int index = Array.FindIndex(lines, line => line.Contains(marker, StringComparison.Ordinal));
+        Assert.True(index >= 0, $"Marker '{marker}' was not found in the test source.");
+        return index;
+    }
+}
