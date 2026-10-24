@@ -71,7 +71,7 @@ namespace SourceGenGuard.Emit
 
             foreach (var rule in model.Rules)
             {
-                sb.Append(indent).Append("        ").AppendLine(EmitRuleStatement(rule));
+                sb.Append(indent).Append("        ").AppendLine(EmitRule(rule));
             }
 
             sb.Append(indent).Append("        ")
@@ -103,36 +103,50 @@ namespace SourceGenGuard.Emit
             if (rule is null)
                 throw new ArgumentNullException(nameof(rule));
 
-            return EmitRuleStatement(rule);
-        }
-
-        private static string EmitRuleStatement(GuardRule rule)
-        {
-            string p = "@" + rule.ParameterName;
-            string n = "nameof(" + p + ")";
-
             switch (rule.Kind)
             {
                 case GuardKind.NotNull:
-                    return "if (" + p + " is null) throw new global::System.ArgumentNullException(" + n + ");";
+                    return EmitNotNull(rule);
 
                 case GuardKind.NotEmpty:
-                    return "if (string.IsNullOrWhiteSpace(" + p + ")) throw new global::System.ArgumentException(\"Value cannot be null or whitespace.\", " + n + ");";
+                    return EmitNotEmpty(rule);
 
                 case GuardKind.Positive:
-                    return "if (" + p + " <= 0) throw new global::System.ArgumentOutOfRangeException(" + n + ", " + p + ", \"Value must be positive.\");";
+                    return EmitPositive(rule);
 
                 case GuardKind.Range:
-                {
-                    string min = rule.Arguments[0];
-                    string max = rule.Arguments[1];
-                    string t = rule.ParameterType;
-                    return "if (" + p + " < (" + t + ")" + min + " || " + p + " > (" + t + ")" + max + ") throw new global::System.ArgumentOutOfRangeException(" + n + ", " + p + ", \"Value must be between " + min + " and " + max + ".\");";
-                }
+                    return EmitRange(rule);
 
                 default:
                     throw new ArgumentException("Unknown guard kind: " + rule.Kind, nameof(rule));
             }
+        }
+
+        private static string EmitNotNull(GuardRule rule)
+        {
+            string p = "@" + rule.ParameterName;
+            return "if (" + p + " is null) throw new global::System.ArgumentNullException(nameof(" + p + "));";
+        }
+
+        private static string EmitNotEmpty(GuardRule rule)
+        {
+            string p = "@" + rule.ParameterName;
+            return "if (string.IsNullOrWhiteSpace(" + p + ")) throw new global::System.ArgumentException(\"Value cannot be null or whitespace.\", nameof(" + p + "));";
+        }
+
+        private static string EmitPositive(GuardRule rule)
+        {
+            string p = "@" + rule.ParameterName;
+            return "if (" + p + " <= 0) throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be positive.\");";
+        }
+
+        private static string EmitRange(GuardRule rule)
+        {
+            string p = "@" + rule.ParameterName;
+            string min = rule.Arguments[0];
+            string max = rule.Arguments[1];
+            string t = rule.ParameterType;
+            return "if (" + p + " < (" + t + ")" + min + " || " + p + " > (" + t + ")" + max + ") throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be between " + min + " and " + max + ".\");";
         }
 
         private static bool IsValidIdentifierSuffix(string value)
