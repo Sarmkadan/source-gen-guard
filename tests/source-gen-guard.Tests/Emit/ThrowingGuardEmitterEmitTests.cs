@@ -149,6 +149,23 @@ public class ThrowingGuardEmitterEmitTests
     }
 
     [Fact]
+    public void Emit_ReadonlyStructMethod_ReturnTypeHasNoModifier()
+    {
+        var model = new GuardedMethodModel(
+            @namespace: "Demo",
+            containingTypeName: "Counter",
+            methodName: "Reset",
+            methodSignature: "public readonly partial void Reset()",
+            parameterNames: Array.Empty<string>(),
+            rules: Array.Empty<GuardRule>());
+
+        string output = new ThrowingGuardEmitter().Emit(model);
+
+        Assert.Contains("        ResetCore();\n", output);
+        Assert.DoesNotContain("return ", output);
+    }
+
+    [Fact]
     public void Emit_Constructor_EmitsNoCoreCall()
     {
         var model = new GuardedMethodModel(

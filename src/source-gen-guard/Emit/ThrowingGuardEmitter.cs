@@ -101,7 +101,9 @@ namespace SourceGenGuard.Emit
             // A constructor's validator only checks arguments; there is no Core method to forward to.
             if (!model.IsConstructor)
             {
-                AppendLine(sb, bodyIndent, (returnType == "void" ? "" : "return ") + coreCall);
+                // A ref return must forward the reference, or the compiler rejects the value-returning call (CS8150).
+                string returnKeyword = returnType.StartsWith("ref ", StringComparison.Ordinal) ? "return ref " : "return ";
+                AppendLine(sb, bodyIndent, (returnType == "void" ? "" : returnKeyword) + coreCall);
             }
 
             AppendLine(sb, memberIndent, "}");
@@ -215,6 +217,7 @@ namespace SourceGenGuard.Emit
                 case "abstract":
                 case "sealed":
                 case "extern":
+                case "readonly":
                 case "unsafe":
                 case "new":
                 case "async":

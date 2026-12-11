@@ -295,12 +295,14 @@ namespace SourceGenGuard.Model
 
         /// <summary>
         /// Renders the method declaration as one line with attributes, body, and trailing semicolon removed,
-        /// and with parameter attributes and default values removed. Modifiers, return type, name, type
+        /// and with parameter attributes and default values removed. The <c>async</c> modifier is removed, so the
+        /// generated method forwards the Core result synchronously. Other modifiers, return type, name, type
         /// parameters, parameters, and constraints are kept.
         /// </summary>
         private static string BuildMethodSignature(MethodDeclarationSyntax methodSyntax)
         {
             MethodDeclarationSyntax signature = methodSyntax
+                .WithModifiers(SyntaxFactory.TokenList(methodSyntax.Modifiers.Where(modifier => !modifier.IsKind(SyntaxKind.AsyncKeyword))))
                 .WithAttributeLists(default)
                 .WithParameterList(StripParameterDecorations(methodSyntax.ParameterList))
                 .WithBody(null)

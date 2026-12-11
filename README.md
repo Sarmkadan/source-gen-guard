@@ -56,6 +56,17 @@ public partial class OrderService
 }
 ```
 
+### Async methods
+
+A `[Guarded]` method that returns `Task` is declared without `async`, and its `Core` method returns the `Task`. The generated implementation is not `async`: it validates the arguments synchronously and returns the `Core` result. An invalid argument therefore throws (for example `ArgumentNullException`) when the method is called, before any `Task` is returned, instead of being stored in the returned `Task`.
+
+```csharp
+[Guarded]
+public partial Task SaveAsync([NotNull] string name);
+
+private Task SaveAsyncCore(string name) => Task.CompletedTask;
+```
+
 ### Generated code
 
 For the example above, the generator emits exactly this (auto-generated file, one per method):

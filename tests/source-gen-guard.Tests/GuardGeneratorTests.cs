@@ -578,4 +578,80 @@ namespace Demo
             .SourceText.ToString();
         Assert.DoesNotContain("nameof(@v)", guardSource);
     }
+
+    [Fact]
+    public void AsyncTaskMethod_ThrowsSynchronouslyAndCompiles()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Store
+    {
+        [Guarded]
+        public partial System.Threading.Tasks.Task SaveAsync([NotNull] string s);
+
+        private System.Threading.Tasks.Task SaveAsyncCore(string s) => System.Threading.Tasks.Task.CompletedTask;
+    }
+}";
+
+        var (output, _, _) = GeneratorTestHelper.Run(source);
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        using var ms = new MemoryStream();
+        var emitResult = output.Emit(ms);
+        Assert.True(emitResult.Success,
+            "Emit failed:\n" + string.Join("\n", emitResult.Diagnostics.Select(d => d.ToString())));
+
+        ms.Seek(0, SeekOrigin.Begin);
+        var assembly = Assembly.Load(ms.ToArray());
+        var instance = Activator.CreateInstance(assembly.GetType("Demo.Store")!);
+        var method = assembly.GetType("Demo.Store")!.GetMethod("SaveAsync")!;
+
+        // The guard runs before any Task is returned, so the failure is thrown by Invoke itself.
+        var ex = Assert.Throws<TargetInvocationException>(() =>
+            method.Invoke(instance, new object?[] { null }));
+        Assert.IsType<ArgumentNullException>(ex.InnerException);
+    }
+
+    [Fact]
+    public void RefReturnMethod_UsesReturnRef()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Buffer
+    {
+        private readonly int[] _items = new int[4];
+
+        [Guarded]
+        public partial ref int At([Range(0, 3)] int i);
+
+        private ref int AtCore(int i) => ref _items[i];
+    }
+}";
+
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardSource = runResult.Results[0].GeneratedSources
+            .First(s => s.HintName.Contains("Demo.Buffer.At"))
+            .SourceText.ToString();
+        Assert.Contains("return ref AtCore(@i);", guardSource);
+    }
 }
