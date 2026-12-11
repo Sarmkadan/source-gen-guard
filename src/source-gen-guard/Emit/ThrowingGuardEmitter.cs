@@ -213,6 +213,8 @@ namespace SourceGenGuard.Emit
         private static bool IsUnsignedType(string parameterType)
         {
             string t = parameterType;
+            if (t.EndsWith("?", StringComparison.Ordinal))
+                t = t.Substring(0, t.Length - 1);
             if (t.StartsWith("global::", StringComparison.Ordinal))
                 t = t.Substring("global::".Length);
             if (t.StartsWith("System.", StringComparison.Ordinal))
