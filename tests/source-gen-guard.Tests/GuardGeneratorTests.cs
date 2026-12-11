@@ -720,4 +720,36 @@ namespace Demo
             method!.Invoke(instance, new object?[] { input }));
         Assert.IsType(expectedException, ex.InnerException);
     }
+
+    [Fact]
+    public void DistinctModelsWithSameHintName_BothEmitted()
+    {
+        // Same namespace, type, method and signature give the same hint name, but the rules differ.
+        var plain = new SourceGenGuard.Model.GuardedMethodModel(
+            "Demo", "Svc", "Run", "public partial void Run(int a)", new[] { "a" }, Array.Empty<SourceGenGuard.Model.GuardRule>());
+        var guarded = new SourceGenGuard.Model.GuardedMethodModel(
+            "Demo", "Svc", "Run", "public partial void Run(int a)", new[] { "a" },
+            new[] { new SourceGenGuard.Model.GuardRule("a", "int", SourceGenGuard.Model.GuardKind.Positive, Array.Empty<string>()) });
+
+        var assigned = GuardGenerator.AssignHintNames(new[] { plain, guarded });
+
+        Assert.Equal(2, assigned.Count);
+        Assert.NotEqual(assigned[0].HintName, assigned[1].HintName);
+        Assert.EndsWith("_2.g.cs", assigned[1].HintName, StringComparison.Ordinal);
+        Assert.Same(plain, assigned[0].Model);
+        Assert.Same(guarded, assigned[1].Model);
+    }
+
+    [Fact]
+    public void EqualModelsWithSameHintName_EmittedOnce()
+    {
+        var first = new SourceGenGuard.Model.GuardedMethodModel(
+            "Demo", "Svc", "Run", "public partial void Run(int a)", new[] { "a" }, Array.Empty<SourceGenGuard.Model.GuardRule>());
+        var second = new SourceGenGuard.Model.GuardedMethodModel(
+            "Demo", "Svc", "Run", "public partial void Run(int a)", new[] { "a" }, Array.Empty<SourceGenGuard.Model.GuardRule>());
+
+        var assigned = GuardGenerator.AssignHintNames(new[] { first, second });
+
+        Assert.Single(assigned);
+    }
 }

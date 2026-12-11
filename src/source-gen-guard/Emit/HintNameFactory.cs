@@ -26,7 +26,7 @@ namespace SourceGenGuard.Emit
         /// is truncated first when the total length would exceed 200 characters.
         /// </summary>
         /// <param name="model">The guarded method model.</param>
-        /// <returns>A hint name made of letters, digits, <c>.</c>, <c>_</c> and <c>-</c>, ending in <c>.g.cs</c>.</returns>
+        /// <returns>A hint name made of ASCII letters, digits, <c>.</c>, <c>_</c> and <c>-</c>, ending in <c>.g.cs</c>.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
         public static string Create(GuardedMethodModel model)
         {
@@ -90,7 +90,8 @@ namespace SourceGenGuard.Emit
 
         /// <summary>
         /// Replaces characters that are not allowed in hint names: <c>+</c> becomes <c>.</c>,
-        /// and any other character outside letters, digits, <c>.</c>, <c>_</c> and <c>-</c> becomes <c>_</c>.
+        /// and any other character outside ASCII letters, digits, <c>.</c>, <c>_</c> and <c>-</c> becomes <c>_</c>.
+        /// Non-ASCII characters are replaced so names stay portable across file systems; the hash keeps them unique.
         /// </summary>
         private static string Sanitize(string name)
         {
@@ -101,7 +102,7 @@ namespace SourceGenGuard.Emit
                 {
                     sb.Append('.');
                 }
-                else if (char.IsLetterOrDigit(c) || c == '.' || c == '_' || c == '-')
+                else if ((c < 128 && char.IsLetterOrDigit(c)) || c == '.' || c == '_' || c == '-')
                 {
                     sb.Append(c);
                 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -49,7 +50,6 @@ namespace SourceGenGuard
             context.RegisterSourceOutput(guardedMethods.Combine(options), static (spc, input) =>
             {
                 var emitter = new ThrowingGuardEmitter(input.Right.CoreMethodSuffix);
-                var addedHintNames = new HashSet<string>(StringComparer.Ordinal);
 
                 foreach (var result in input.Left)
                 {
@@ -57,21 +57,12 @@ namespace SourceGenGuard
                     {
                         spc.ReportDiagnostic(diagnostic);
                     }
+                }
 
-                    if (result.Model != null)
-                    {
-                        string source = emitter.Emit(result.Model);
-                        string hintName = HintNameFactory.Create(result.Model);
-
-                        // The hash makes hint names unique per signature; a repeat means a duplicate
-                        // declaration, which the compiler already reports (CS0111).
-                        if (!addedHintNames.Add(hintName))
-                        {
-                            continue;
-                        }
-
-                        spc.AddSource(hintName, source);
-                    }
+                var models = input.Left.Where(static r => r.Model != null).Select(static r => r.Model!);
+                foreach (var (hintName, model) in AssignHintNames(models))
+                {
+                    spc.AddSource(hintName, emitter.Emit(model));
                 }
             });
 
@@ -95,6 +86,46 @@ namespace SourceGenGuard
                 ReportAll(spc, tuple.Left.Right, seen);
                 ReportAll(spc, tuple.Right, seen);
             });
+        }
+
+        /// <summary>
+        /// Pairs each model with a unique hint name. Models with equal hint names but different content
+        /// get <c>_2</c>, <c>_3</c>, ... inserted before <c>.g.cs</c>; a model equal to one already named is dropped.
+        /// </summary>
+        /// <param name="models">The models in discovery order.</param>
+        /// <returns>The hint name and model for each file to emit, in input order.</returns>
+        internal static List<(string HintName, GuardedMethodModel Model)> AssignHintNames(IEnumerable<GuardedMethodModel> models)
+        {
+            const string extension = ".g.cs";
+            var assigned = new Dictionary<string, GuardedMethodModel>(StringComparer.Ordinal);
+            var result = new List<(string HintName, GuardedMethodModel Model)>();
+
+            foreach (GuardedMethodModel model in models)
+            {
+                string baseName = HintNameFactory.Create(model);
+                string stem = baseName.Substring(0, baseName.Length - extension.Length);
+                string candidate = baseName;
+
+                for (int suffix = 2; ; suffix++)
+                {
+                    if (!assigned.TryGetValue(candidate, out GuardedMethodModel? existing))
+                    {
+                        assigned.Add(candidate, model);
+                        result.Add((candidate, model));
+                        break;
+                    }
+
+                    // A repeat of an equal model is a duplicate declaration, which the compiler already reports (CS0111).
+                    if (existing.Equals(model))
+                    {
+                        break;
+                    }
+
+                    candidate = stem + "_" + suffix.ToString(CultureInfo.InvariantCulture) + extension;
+                }
+            }
+
+            return result;
         }
 
         private static GuardedMethodResult ExtractModel(
