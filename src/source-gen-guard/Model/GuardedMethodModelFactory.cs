@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
@@ -100,6 +101,26 @@ namespace SourceGenGuard.Model
                 return null;
             }
 
+            // SGG0009: the helper would be a second ValidateArguments with the same signature (CS0111).
+            if (HasUserValidatorWithSameParameterTypes(constructor))
+            {
+                reportDiagnostic(Diagnostic.Create(
+                    GuardDiagnostics.ValidatorNameCollision,
+                    constructorSyntax.Identifier.GetLocation(),
+                    constructor.ContainingType.Name,
+                    string.Join(", ", constructor.Parameters.Select(parameter => parameter.Type.ToDisplayString()))));
+                return null;
+            }
+
+            // SGG0010: the guards run after the chained constructor, so it has already consumed the arguments.
+            if (constructorSyntax.Initializer?.ThisOrBaseKeyword.IsKind(SyntaxKind.ThisKeyword) == true)
+            {
+                reportDiagnostic(Diagnostic.Create(
+                    GuardDiagnostics.GuardAfterThisChain,
+                    constructorSyntax.Identifier.GetLocation(),
+                    constructor.ContainingType.Name));
+            }
+
             return CreateModel(
                 constructor,
                 constructorSyntax.ParameterList,
@@ -108,6 +129,42 @@ namespace SourceGenGuard.Model
                 isConstructor: true,
                 cancellationToken,
                 reportDiagnostic);
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when the containing type declares a method named <c>ValidateArguments</c>
+        /// whose parameter types equal the constructor's, ignoring methods that exist only in generated trees.
+        /// </summary>
+        private static bool HasUserValidatorWithSameParameterTypes(IMethodSymbol constructor)
+        {
+            ImmutableArray<ITypeSymbol> constructorTypes = constructor.Parameters.Select(parameter => parameter.Type).ToImmutableArray();
+
+            foreach (ISymbol member in constructor.ContainingType.GetMembers(ConstructorValidatorName))
+            {
+                if (!(member is IMethodSymbol method) || IsDeclaredOnlyInGeneratedTrees(method))
+                {
+                    continue;
+                }
+
+                if (method.Parameters.Select(parameter => parameter.Type)
+                    .SequenceEqual(constructorTypes, SymbolEqualityComparer.Default))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Returns <see langword="true"/> when every declaration of <paramref name="symbol"/> is in a generated
+        /// <c>.g.cs</c> tree. A symbol without source declarations (metadata) is not generated.
+        /// </summary>
+        private static bool IsDeclaredOnlyInGeneratedTrees(ISymbol symbol)
+        {
+            ImmutableArray<SyntaxReference> references = symbol.DeclaringSyntaxReferences;
+            return !references.IsEmpty
+                && references.All(reference => reference.SyntaxTree.FilePath.EndsWith(".g.cs", StringComparison.Ordinal));
         }
 
         /// <summary>

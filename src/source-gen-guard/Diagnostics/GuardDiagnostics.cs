@@ -71,5 +71,23 @@ namespace SourceGenGuard.Diagnostics
             category: Category,
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true);
+
+        /// <summary>SGG0009: the containing type already declares a member named ValidateArguments with the constructor's parameter types, so the generated helper would collide with it; the constructor is not generated.</summary>
+        public static readonly DiagnosticDescriptor ValidatorNameCollision = new DiagnosticDescriptor(
+            id: "SGG0009",
+            title: "ValidateArguments already declared with the same parameter types",
+            messageFormat: "Type '{0}' already declares ValidateArguments({1}); rename it or remove [Guarded] from the constructor",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        /// <summary>SGG0010: [Guarded] constructor chains to another constructor with <c>this(...)</c>, so its guards run after the chained constructor.</summary>
+        public static readonly DiagnosticDescriptor GuardAfterThisChain = new DiagnosticDescriptor(
+            id: "SGG0010",
+            title: "Guards run after the chained constructor",
+            messageFormat: "Guards on constructor of '{0}' run after the chained constructor; consider guarding the target constructor",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
     }
 }

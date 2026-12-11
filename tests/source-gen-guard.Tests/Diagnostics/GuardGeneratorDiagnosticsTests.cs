@@ -260,6 +260,111 @@ namespace Demo
     }
 
     [Fact]
+    public void SGG0009_UserValidateArgumentsWithSameTypes_ReportsErrorAndNoCollision()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Account
+    {
+        private void ValidateArguments(string s) { }
+
+        [Guarded]
+        public Account(string s) { ValidateArguments(s); }
+    }
+}";
+
+        var (outputCompilation, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.ValidatorNameCollision.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "Type 'Account' already declares ValidateArguments(string); rename it or remove [Guarded] from the constructor",
+            diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public Account(", "Account");
+        Assert.DoesNotContain(outputCompilation.GetDiagnostics(), d => d.Id == "CS0111");
+    }
+
+    [Fact]
+    public void SGG0009_UserValidateArgumentsWithDifferentTypes_ReportsNothingAndCompiles()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Account
+    {
+        private void ValidateArguments(int n) { }
+
+        [Guarded]
+        public Account(string s) { ValidateArguments(s); }
+    }
+}";
+
+        var (outputCompilation, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == GuardDiagnostics.ValidatorNameCollision.Id);
+        Assert.DoesNotContain(outputCompilation.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void SGG0010_GuardedConstructorWithThisInitializer_ReportsWarning()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Account
+    {
+        [Guarded]
+        public Account(string owner) : this(owner, 0) { ValidateArguments(owner); }
+
+        public Account(string owner, int n) { }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardAfterThisChain.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(
+            "Guards on constructor of 'Account' run after the chained constructor; consider guarding the target constructor",
+            diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public Account(", "Account");
+    }
+
+    [Fact]
+    public void SGG0010_GuardedConstructorWithBaseInitializer_ReportsNothing()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Base
+    {
+        public Base(string s) { }
+    }
+
+    public partial class Account : Base
+    {
+        [Guarded]
+        public Account(string owner) : base(owner) { ValidateArguments(owner); }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public void SGG0005_RangeWithNaNBound_ReportsError()
     {
         string source = GuardedMethodSource("public partial void Foo([Range(double.NaN, 5)] double x);");
