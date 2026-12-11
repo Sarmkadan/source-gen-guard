@@ -16,8 +16,8 @@ namespace SourceGenGuard.Model
     {
         /// <summary>
         /// Creates one rule per recognized guard attribute on <paramref name="parameter"/>, in attribute order.
-        /// Attributes whose kind does not apply to the parameter type are reported as
-        /// <see cref="GuardDiagnostics.IncompatibleParameterType"/> and skipped.
+        /// Attributes whose kind does not apply to the parameter type, and any guard attribute on an <c>out</c>
+        /// parameter, are reported as <see cref="GuardDiagnostics.IncompatibleParameterType"/> and skipped.
         /// </summary>
         /// <param name="parameter">The parameter whose attributes are read.</param>
         /// <param name="reportDiagnostic">Receives diagnostics for incompatible attributes.</param>
@@ -47,7 +47,8 @@ namespace SourceGenGuard.Model
                     continue;
                 }
 
-                if (!GuardKindCompatibility.IsCompatible(kind, parameter.Type))
+                // An out parameter is unassigned when the method is entered, so a check on it would read garbage.
+                if (parameter.RefKind == RefKind.Out || !GuardKindCompatibility.IsCompatible(kind, parameter.Type))
                 {
                     string typeName = parameter.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
                     reportDiagnostic(Diagnostic.Create(

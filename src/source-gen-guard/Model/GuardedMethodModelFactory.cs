@@ -143,8 +143,44 @@ namespace SourceGenGuard.Model
                 methodName,
                 methodSignature,
                 parameterNames,
+                GetParameterModifiers(parameterList),
                 rules,
                 isConstructor);
+        }
+
+        /// <summary>
+        /// Returns the passing mode of each parameter in declaration order, aligned with the names from
+        /// <see cref="GetParameterNames"/>.
+        /// </summary>
+        private static List<ParameterPassingMode> GetParameterModifiers(ParameterListSyntax parameterList)
+        {
+            var modes = new List<ParameterPassingMode>(parameterList.Parameters.Count);
+            foreach (ParameterSyntax parameterSyntax in parameterList.Parameters)
+            {
+                modes.Add(GetPassingMode(parameterSyntax.Modifiers));
+            }
+
+            return modes;
+        }
+
+        /// <summary>
+        /// Maps a parameter's modifiers to its passing mode. <c>ref readonly</c> is passed as <c>in</c>, because a
+        /// <c>ref</c> argument cannot be made from a read-only reference. <c>this</c>, <c>params</c> and <c>scoped</c>
+        /// do not change how the argument is passed, so they map to <see cref="ParameterPassingMode.ByValue"/>.
+        /// </summary>
+        private static ParameterPassingMode GetPassingMode(SyntaxTokenList modifiers)
+        {
+            if (modifiers.Any(SyntaxKind.RefKeyword))
+            {
+                return modifiers.Any(SyntaxKind.ReadOnlyKeyword) ? ParameterPassingMode.In : ParameterPassingMode.Ref;
+            }
+
+            if (modifiers.Any(SyntaxKind.OutKeyword))
+            {
+                return ParameterPassingMode.Out;
+            }
+
+            return modifiers.Any(SyntaxKind.InKeyword) ? ParameterPassingMode.In : ParameterPassingMode.ByValue;
         }
 
         /// <summary>

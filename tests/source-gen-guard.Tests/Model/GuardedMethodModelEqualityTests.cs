@@ -46,6 +46,21 @@ public class GuardedMethodModelEqualityTests
     }
 
     [Fact]
+    public void Equals_ParameterModifiersDiffer_NotEqual()
+    {
+        const string signature = "public partial void Parse(string text, out int value)";
+        var names = new[] { "text", "value" };
+        var byValue = new GuardedMethodModel(
+            "Demo", "OrderService", "Parse", signature, names,
+            new[] { ParameterPassingMode.ByValue, ParameterPassingMode.ByValue }, Array.Empty<GuardRule>());
+        var withOut = new GuardedMethodModel(
+            "Demo", "OrderService", "Parse", signature, names,
+            new[] { ParameterPassingMode.ByValue, ParameterPassingMode.Out }, Array.Empty<GuardRule>());
+
+        Assert.NotEqual(byValue, withOut);
+    }
+
+    [Fact]
     public void Equals_DifferentNamespace_NotEqual()
     {
         var left = CreateModel(ns: "Demo");

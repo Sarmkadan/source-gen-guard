@@ -25,6 +25,23 @@ public class GuardedMethodModelGuardTests
             rules ?? new[] { Rule() });
     }
 
+    // --- parameterModifiers ---
+
+    [Fact]
+    public void ParameterModifiers_CountMismatch_ThrowsArgumentException()
+    {
+        var ex = Assert.Throws<ArgumentException>(() => new GuardedMethodModel(
+            "Demo",
+            "OrderService",
+            "PlaceOrder",
+            "public partial void PlaceOrder(int quantity)",
+            new[] { "quantity" },
+            Array.Empty<ParameterPassingMode>(),
+            new[] { Rule() }));
+
+        Assert.Equal("parameterModifiers", ex.ParamName);
+    }
+
     // --- namespace ---
 
     [Fact]

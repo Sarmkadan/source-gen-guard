@@ -169,15 +169,33 @@ namespace SourceGenGuard.Model
     }
 
     /// <summary>
+    /// How a parameter is passed at the call site. Determines the keyword the emitter writes before the argument.
+    /// </summary>
+    public enum ParameterPassingMode
+    {
+        /// <summary>Passed by value; no keyword.</summary>
+        ByValue,
+        /// <summary>Passed with <c>ref</c>.</summary>
+        Ref,
+        /// <summary>Passed with <c>out</c>.</summary>
+        Out,
+        /// <summary>Passed with <c>in</c>, including <c>ref readonly</c> parameters.</summary>
+        In,
+    }
+
+    /// <summary>
     /// Semantic model of one <c>[Guarded]</c> partial method: everything the emitter needs,
     /// with no references to Roslyn symbols (so it is safe to cache across compilations).
     /// </summary>
     public sealed class GuardedMethodModel : IEquatable<GuardedMethodModel>
     {
         private readonly ImmutableArray<string> _parameterNames;
+        private readonly ImmutableArray<ParameterPassingMode> _parameterModifiers;
         private readonly ImmutableArray<GuardRule> _rules;
 
-        /// <summary>Initializes a new model.</summary>
+        /// <summary>
+        /// Initializes a new model with every parameter passed by value.
+        /// </summary>
         /// <param name="namespace">Containing namespace, or empty for global.</param>
         /// <param name="containingTypeName">Containing type name including generic arity.</param>
         /// <param name="methodName">The simple name of the method.</param>
@@ -193,11 +211,7 @@ namespace SourceGenGuard.Model
         /// <paramref name="parameterNames"/> or <paramref name="rules"/> is <see langword="null"/>.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="containingTypeName"/> is empty or whitespace; <paramref name="methodSignature"/> is empty,
-        /// whitespace, or has no <c>(</c>; an element of <paramref name="rules"/> is <see langword="null"/>;
-        /// an element of <paramref name="parameterNames"/> is <see langword="null"/>, empty or whitespace; two
-        /// elements of <paramref name="parameterNames"/> are equal (ordinal); or a rule's <c>ParameterName</c>
-        /// is not in <paramref name="parameterNames"/>.
+        /// As for the overload that takes parameter modifiers.
         /// </exception>
         public GuardedMethodModel(
             string @namespace,
@@ -205,6 +219,55 @@ namespace SourceGenGuard.Model
             string methodName,
             string methodSignature,
             IReadOnlyList<string> parameterNames,
+            IReadOnlyList<GuardRule> rules,
+            bool isConstructor = false)
+            : this(
+                @namespace,
+                containingTypeName,
+                methodName,
+                methodSignature,
+                parameterNames,
+                // A null parameterNames is rejected by the overload below before the modifiers are read.
+                parameterNames is null ? Array.Empty<ParameterPassingMode>() : new ParameterPassingMode[parameterNames.Count],
+                rules,
+                isConstructor)
+        {
+        }
+
+        /// <summary>Initializes a new model.</summary>
+        /// <param name="namespace">Containing namespace, or empty for global.</param>
+        /// <param name="containingTypeName">Containing type name including generic arity.</param>
+        /// <param name="methodName">The simple name of the method.</param>
+        /// <param name="methodSignature">Full partial method signature source text, or the private validator signature for constructors.</param>
+        /// <param name="parameterNames">All parameter names in declaration order. Copied on construction.</param>
+        /// <param name="parameterModifiers">
+        /// The passing mode of each parameter, aligned by index with <paramref name="parameterNames"/>. Copied on construction.
+        /// </param>
+        /// <param name="rules">Validation rules for parameters. Copied on construction.</param>
+        /// <param name="isConstructor">
+        /// <see langword="true"/> when the model describes a <c>[Guarded]</c> constructor. The emitted
+        /// method only validates; it does not forward to a Core method.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="namespace"/>, <paramref name="containingTypeName"/>, <paramref name="methodSignature"/>,
+        /// <paramref name="parameterNames"/>, <paramref name="parameterModifiers"/> or <paramref name="rules"/> is <see langword="null"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="containingTypeName"/> is empty or whitespace; <paramref name="methodSignature"/> is empty,
+        /// whitespace, or has no <c>(</c>; an element of <paramref name="rules"/> is <see langword="null"/>;
+        /// an element of <paramref name="parameterNames"/> is <see langword="null"/>, empty or whitespace; two
+        /// elements of <paramref name="parameterNames"/> are equal (ordinal); a rule's <c>ParameterName</c>
+        /// is not in <paramref name="parameterNames"/>; or <paramref name="parameterModifiers"/> does not have
+        /// the same number of elements as <paramref name="parameterNames"/>.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">An element of <paramref name="parameterModifiers"/> is not a defined <see cref="ParameterPassingMode"/> value.</exception>
+        public GuardedMethodModel(
+            string @namespace,
+            string containingTypeName,
+            string methodName,
+            string methodSignature,
+            IReadOnlyList<string> parameterNames,
+            IReadOnlyList<ParameterPassingMode> parameterModifiers,
             IReadOnlyList<GuardRule> rules,
             bool isConstructor = false)
         {
@@ -271,6 +334,29 @@ namespace SourceGenGuard.Model
                 nameCopy.Add(name);
             }
 
+            if (parameterModifiers is null)
+            {
+                throw new ArgumentNullException(nameof(parameterModifiers));
+            }
+
+            if (parameterModifiers.Count != nameCopy.Count)
+            {
+                throw new ArgumentException(
+                    "Parameter modifiers must have one entry per parameter name.",
+                    nameof(parameterModifiers));
+            }
+
+            var modifierCopy = ImmutableArray.CreateBuilder<ParameterPassingMode>(parameterModifiers.Count);
+            foreach (ParameterPassingMode mode in parameterModifiers)
+            {
+                if (!Enum.IsDefined(typeof(ParameterPassingMode), mode))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(parameterModifiers), mode, "Unknown parameter passing mode.");
+                }
+
+                modifierCopy.Add(mode);
+            }
+
             foreach (GuardRule rule in ruleCopy)
             {
                 if (!names.Contains(rule.ParameterName))
@@ -286,6 +372,7 @@ namespace SourceGenGuard.Model
             MethodName = methodName;
             MethodSignature = methodSignature;
             _parameterNames = nameCopy.MoveToImmutable();
+            _parameterModifiers = modifierCopy.MoveToImmutable();
             _rules = ruleCopy.MoveToImmutable();
             IsConstructor = isConstructor;
         }
@@ -305,6 +392,9 @@ namespace SourceGenGuard.Model
         /// <summary>Gets all parameter names in declaration order.</summary>
         public IReadOnlyList<string> ParameterNames => _parameterNames;
 
+        /// <summary>Gets the passing mode of each parameter, aligned by index with <see cref="ParameterNames"/>.</summary>
+        public IReadOnlyList<ParameterPassingMode> ParameterModifiers => _parameterModifiers;
+
         /// <summary>Gets the validation rules.</summary>
         public IReadOnlyList<GuardRule> Rules => _rules;
 
@@ -322,6 +412,11 @@ namespace SourceGenGuard.Model
             if (!string.Equals(MethodSignature, other.MethodSignature, StringComparison.Ordinal)) return false;
             if (IsConstructor != other.IsConstructor) return false;
             if (!SequenceEqual(ParameterNames, other.ParameterNames, StringComparer.Ordinal)) return false;
+            if (!SequenceEqual(ParameterModifiers, other.ParameterModifiers, EqualityComparer<ParameterPassingMode>.Default))
+            {
+                return false;
+            }
+
             return SequenceEqual(Rules, other.Rules, EqualityComparer<GuardRule>.Default);
         }
 
@@ -343,6 +438,13 @@ namespace SourceGenGuard.Model
                     for (int i = 0; i < ParameterNames.Count; i++)
                     {
                         hash = HashHelper.Combine(hash, ParameterNames[i]?.GetHashCode() ?? 0);
+                    }
+                }
+                if (ParameterModifiers is not null)
+                {
+                    for (int i = 0; i < ParameterModifiers.Count; i++)
+                    {
+                        hash = HashHelper.Combine(hash, (int)ParameterModifiers[i]);
                     }
                 }
                 if (Rules is not null)

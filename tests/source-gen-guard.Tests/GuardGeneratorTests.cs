@@ -391,4 +391,106 @@ namespace Demo
         Assert.DoesNotContain(diagnostics, d => d.Id == "SGG0001");
         Assert.DoesNotContain(sources, s => s.HintName.Contains("ValidateArguments"));
     }
+
+    [Fact]
+    public void RefOutInParameters_ForwardWithModifiers_AndCompile()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Parser
+    {
+        [Guarded]
+        public partial bool TryParse([NotEmpty] string s, out int v, ref int counter, in long seed);
+
+        private bool TryParseCore(string s, out int v, ref int counter, in long seed)
+        {
+            v = s.Length + (int)seed;
+            counter++;
+            return true;
+        }
+    }
+}";
+
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardSource = Assert.Single(sources.Where(s => s.HintName != GuardGenerator.AttributesHintName))
+            .SourceText.ToString();
+        Assert.Contains("return TryParseCore(@s, out @v, ref @counter, in @seed);", guardSource);
+    }
+
+    [Fact]
+    public void RefReadonlyParameter_ForwardsWithIn()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Parser
+    {
+        [Guarded]
+        public partial int Measure(ref readonly long seed);
+
+        private int MeasureCore(in long seed) => (int)seed;
+    }
+}";
+
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardSource = Assert.Single(sources.Where(s => s.HintName != GuardGenerator.AttributesHintName))
+            .SourceText.ToString();
+        Assert.Contains("return MeasureCore(in @seed);", guardSource);
+    }
+
+    [Fact]
+    public void OutParameter_WithGuard_ReportsSGG0002()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Parser
+    {
+        [Guarded]
+        public partial bool TryParse([NotEmpty] string s, [Positive] out int v);
+
+        private bool TryParseCore(string s, out int v)
+        {
+            v = 1;
+            return true;
+        }
+    }
+}";
+
+        var (_, runResult, diagnostics) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
+
+        var diagnostic = Assert.Single(diagnostics.Where(d => d.Id == "SGG0002"));
+        Assert.Contains("'v'", diagnostic.GetMessage());
+        Assert.Contains("'int'", diagnostic.GetMessage());
+
+        var guardSource = Assert.Single(sources.Where(s => s.HintName != GuardGenerator.AttributesHintName))
+            .SourceText.ToString();
+        Assert.DoesNotContain("nameof(@v)", guardSource);
+    }
 }
