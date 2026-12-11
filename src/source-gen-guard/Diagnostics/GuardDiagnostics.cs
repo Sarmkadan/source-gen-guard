@@ -53,5 +53,23 @@ namespace SourceGenGuard.Diagnostics
             category: Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
+
+        /// <summary>SGG0006: a [Range] bound cannot be written as a literal of the parameter's type; the rule is skipped.</summary>
+        public static readonly DiagnosticDescriptor RangeBoundNotRepresentable = new DiagnosticDescriptor(
+            id: "SGG0006",
+            title: "Range bound cannot be represented by parameter type",
+            messageFormat: "Range bound {0} cannot be represented as '{1}' for parameter '{2}'",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
+
+        /// <summary>SGG0007: [Range] min is greater than max, so every value is rejected; the rule is still emitted.</summary>
+        public static readonly DiagnosticDescriptor RangeMinGreaterThanMax = new DiagnosticDescriptor(
+            id: "SGG0007",
+            title: "Range min is greater than max",
+            messageFormat: "[Range] on parameter '{0}' has min {1} greater than max {2}; every value would be rejected",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Warning,
+            isEnabledByDefault: true);
     }
 }

@@ -75,7 +75,7 @@ namespace SourceGenGuard.Model
             return type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
         }
 
-        private static ITypeSymbol UnwrapNullable(ITypeSymbol type)
+        internal static ITypeSymbol UnwrapNullable(ITypeSymbol type)
         {
             if (IsNullableValueType(type) && type is INamedTypeSymbol named)
             {

@@ -74,11 +74,125 @@ namespace SourceGenGuard.Model
 
                 if (TryBuildArguments(kind, attribute, out ImmutableArray<string> arguments))
                 {
+                    if (kind == GuardKind.Range && !ValidateRangeBounds(parameter, attribute, reportDiagnostic))
+                    {
+                        continue;
+                    }
+
                     rules.Add(new GuardRule(parameter.Name, parameterType, kind, arguments));
                 }
             }
 
             return rules.ToImmutable();
+        }
+
+        /// <summary>
+        /// Checks that each finite <c>[Range]</c> bound can be written as a literal of the parameter's type, and
+        /// that min is not above max. Bounds are always <see cref="double"/> in the attribute, so an integral
+        /// parameter needs a whole number inside its value range, and a float or decimal parameter needs a value
+        /// inside its magnitude limit. An infinite bound is unbounded on that side, so it is always accepted.
+        /// </summary>
+        /// <returns>
+        /// <see langword="false"/> when a bound cannot be represented (SGG0006 is reported and the rule is skipped);
+        /// otherwise <see langword="true"/>, after reporting SGG0007 when min is greater than max.
+        /// </returns>
+        private static bool ValidateRangeBounds(IParameterSymbol parameter, AttributeData attribute, Action<Diagnostic> reportDiagnostic)
+        {
+            if (!(attribute.ConstructorArguments[0].Value is double min) || !(attribute.ConstructorArguments[1].Value is double max))
+            {
+                return false;
+            }
+
+            ITypeSymbol type = GuardKindCompatibility.UnwrapNullable(parameter.Type);
+            SpecialType specialType = type.SpecialType;
+            string typeName = type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat);
+            bool representable = true;
+
+            foreach (double bound in new[] { min, max })
+            {
+                if (!IsRepresentable(bound, specialType))
+                {
+                    representable = false;
+                    reportDiagnostic(Diagnostic.Create(
+                        GuardDiagnostics.RangeBoundNotRepresentable,
+                        GetLocation(attribute),
+                        FormatValue(bound),
+                        typeName,
+                        parameter.Name));
+                }
+            }
+
+            if (!representable)
+            {
+                return false;
+            }
+
+            if (min > max)
+            {
+                reportDiagnostic(Diagnostic.Create(
+                    GuardDiagnostics.RangeMinGreaterThanMax,
+                    GetLocation(attribute),
+                    parameter.Name,
+                    FormatValue(min),
+                    FormatValue(max)));
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Decides whether a finite bound can be written as a literal of the given type without overflow or loss.
+        /// Integral limits are exact powers of two, so the upper limit is exclusive; this keeps <c>long</c> and
+        /// <c>ulong</c> exact, since <c>long.MaxValue</c> is not representable as a <see cref="double"/>.
+        /// </summary>
+        private static bool IsRepresentable(double bound, SpecialType specialType)
+        {
+            if (double.IsInfinity(bound))
+            {
+                return true;
+            }
+
+            switch (specialType)
+            {
+                case SpecialType.System_SByte:
+                    return IsWholeInRange(bound, -128.0, 128.0);
+
+                case SpecialType.System_Byte:
+                    return IsWholeInRange(bound, 0.0, 256.0);
+
+                case SpecialType.System_Int16:
+                    return IsWholeInRange(bound, -32768.0, 32768.0);
+
+                case SpecialType.System_UInt16:
+                    return IsWholeInRange(bound, 0.0, 65536.0);
+
+                case SpecialType.System_Int32:
+                    return IsWholeInRange(bound, -2147483648.0, 2147483648.0);
+
+                case SpecialType.System_UInt32:
+                    return IsWholeInRange(bound, 0.0, 4294967296.0);
+
+                case SpecialType.System_Int64:
+                    return IsWholeInRange(bound, -9223372036854775808.0, 9223372036854775808.0);
+
+                case SpecialType.System_UInt64:
+                    return IsWholeInRange(bound, 0.0, 18446744073709551616.0);
+
+                case SpecialType.System_Single:
+                    return Math.Abs(bound) <= float.MaxValue;
+
+                // Literals above this magnitude do not compile as decimal constants (CS0031).
+                case SpecialType.System_Decimal:
+                    return Math.Abs(bound) <= 7.9e28;
+
+                default:
+                    return true;
+            }
+        }
+
+        private static bool IsWholeInRange(double bound, double minInclusive, double maxExclusive)
+        {
+            return Math.Floor(bound) == bound && bound >= minInclusive && bound < maxExclusive;
         }
 
         private static bool TryGetGuardKind(string? attributeMetadataName, out GuardKind kind)

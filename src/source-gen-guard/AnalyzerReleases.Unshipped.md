@@ -10,3 +10,5 @@ SGG0002 | SourceGenGuard | Error | Guard attribute incompatible with parameter t
 SGG0003 | SourceGenGuard | Warning | Guard attribute has no effect
 SGG0004 | SourceGenGuard | Error | Guarded constructor must have a block body
 SGG0005 | SourceGenGuard | Error | Range bound is not a number
+SGG0006 | SourceGenGuard | Error | Range bound cannot be represented by parameter type
+SGG0007 | SourceGenGuard | Warning | Range min is greater than max

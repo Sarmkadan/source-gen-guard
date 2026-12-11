@@ -175,6 +175,84 @@ namespace Demo
         AssertReportedAt(diagnostic, source, "public partial void Foo(", "Range(double.NaN, 5)");
     }
 
+    [Theory]
+    [InlineData("[Range(-1, 10)] byte b", "Range(-1, 10)", "-1", "byte", "b")]
+    [InlineData("[Range(0.5, 10)] int n", "Range(0.5, 10)", "0.5", "int", "n")]
+    [InlineData("[Range(0, 1e40)] float f", "Range(0, 1e40)", "1E+40", "float", "f")]
+    public void SGG0006_RangeBoundNotRepresentable_ReportsErrorAndSkipsRule(
+        string parameter,
+        string attributeText,
+        string bound,
+        string type,
+        string name)
+    {
+        string source = GuardedMethodSource($"public partial void Foo({parameter});");
+
+        var (_, runResult, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.RangeBoundNotRepresentable.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            $"Range bound {bound} cannot be represented as '{type}' for parameter '{name}'",
+            diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public partial void Foo(", attributeText);
+    }
+
+    [Fact]
+    public void SGG0006_UnrepresentableByteBound_DoesNotEmitConstantConversion()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Service
+    {
+        [Guarded]
+        public partial void Foo([Range(-1, 10)] byte b);
+
+        private void FooCore(byte b) { }
+    }
+}";
+
+        var (outputCompilation, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        Assert.Single(diagnostics, d => d.Id == GuardDiagnostics.RangeBoundNotRepresentable.Id);
+        Assert.DoesNotContain(outputCompilation.GetDiagnostics(), d => d.Id == "CS0221");
+    }
+
+    [Fact]
+    public void SGG0006_RepresentableByteRange_ReportsNoDiagnostics()
+    {
+        string source = GuardedMethodSource("public partial void Foo([Range(0, 255)] byte b);");
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void SGG0007_RangeWithMinAboveMax_ReportsWarningAndKeepsRule()
+    {
+        string source = GuardedMethodSource("public partial void Foo([Range(10, 1)] int n);");
+
+        var (_, runResult, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.RangeMinGreaterThanMax.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(
+            "[Range] on parameter 'n' has min 10 greater than max 1; every value would be rejected",
+            diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public partial void Foo(", "Range(10, 1)");
+
+        // The rule is still emitted: the guard rejects every value, which is what the warning reports.
+        Assert.Contains(
+            runResult.Results.SelectMany(r => r.GeneratedSources),
+            s => s.SourceText.ToString().Contains("if (@n < (int)10 || @n > (int)1)", StringComparison.Ordinal));
+    }
+
     /// <summary>
     /// Wraps a single <c>[Guarded]</c> method declaration in a partial class inside namespace <c>Demo</c>.
     /// </summary>
