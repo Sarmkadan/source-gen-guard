@@ -114,6 +114,104 @@ namespace Demo
     }
 
     [Fact]
+    public void GuardOnImplementingPartialParameter_NoSGG0003()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Service
+    {
+        [Guarded]
+        public partial void Foo(object o);
+
+        public partial void Foo([NotNull] object o) { }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        Assert.DoesNotContain(diagnostics, d => d.Id == GuardDiagnostics.GuardWithoutGuardedMethod.Id);
+    }
+
+    [Fact]
+    public void LambdaParameterWithGuard_ReportsSGG0003()
+    {
+        const string source = @"
+using System;
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Service
+    {
+        public Func<string, int> F = ([NotNull] string s) => 1;
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardWithoutGuardedMethod.Id, diagnostic.Id);
+        Assert.Contains("'s'", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public Func<string, int> F", "s");
+    }
+
+    [Fact]
+    public void LocalFunctionWithGuard_ReportsSGG0003()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Service
+    {
+        public int Run()
+        {
+            int Local([NotNull] string s) => 1;
+            return Local(""x"");
+        }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardWithoutGuardedMethod.Id, diagnostic.Id);
+        Assert.Contains("'s'", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "int Local(", "s");
+    }
+
+    [Fact]
+    public void UserTypeNamedGuardedInOtherNamespace_DoesNotCountAsGuarded()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace MyNs
+{
+    public class GuardedAttribute : System.Attribute { }
+}
+
+namespace Demo
+{
+    public class Service
+    {
+        [MyNs.Guarded]
+        public void Bar([NotNull] object o) { }
+    }
+}";
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardWithoutGuardedMethod.Id, diagnostic.Id);
+        AssertReportedAt(diagnostic, source, "public void Bar(", "o");
+    }
+
+    [Fact]
     public void CorrectGuardedPartialMethod_ReportsNoDiagnostics()
     {
         const string source = @"
