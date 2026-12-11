@@ -167,7 +167,7 @@ namespace Demo
             .First(s => s.HintName.Contains("Demo.OrderService.PlaceOrder"))
             .SourceText.ToString();
 
-        Assert.Contains("PlaceOrderCore(customer, sku, quantity, discount);", guardSource);
+        Assert.Contains("PlaceOrderCore(@customer, @sku, @quantity, @discount);", guardSource);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ namespace Demo
             .ToList();
 
         Assert.Single(guardFiles);
-        Assert.Contains("ProcessCore(x, y);", guardFiles[0].SourceText.ToString());
+        Assert.Contains("ProcessCore(@x, @y);", guardFiles[0].SourceText.ToString());
     }
 
     [Fact]

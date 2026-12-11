@@ -183,7 +183,7 @@ namespace SourceGenGuard.Model
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                string name = parameterSyntax.Identifier.Text;
+                string name = parameterSyntax.Identifier.ValueText;
                 if (string.IsNullOrWhiteSpace(name) || !seen.Add(name))
                 {
                     return null;

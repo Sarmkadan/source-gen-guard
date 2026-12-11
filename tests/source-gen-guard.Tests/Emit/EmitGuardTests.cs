@@ -109,7 +109,7 @@ public class EmitGuardTests
 
         string output = emitter.Emit(model);
 
-        Assert.Contains("PlaceOrderCore(customer, sku, quantity, discount);", output);
+        Assert.Contains("PlaceOrderCore(@customer, @sku, @quantity, @discount);", output);
     }
 
     // --- Non-void methods forward the core call's result ---
@@ -127,7 +127,7 @@ public class EmitGuardTests
 
         string output = new ThrowingGuardEmitter().Emit(model);
 
-        Assert.Contains("        return ComputeCore(x);\n", output);
+        Assert.Contains("        return ComputeCore(@x);\n", output);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class EmitGuardTests
 
         string output = new ThrowingGuardEmitter().Emit(model);
 
-        Assert.Contains("        return GetCore(value);\n", output);
+        Assert.Contains("        return GetCore(@value);\n", output);
     }
 
     // --- Constructor validator: guard statements only, no Core call ---

@@ -128,7 +128,7 @@ public class ThrowingGuardEmitterEmitTests
     {
         string output = new ThrowingGuardEmitter().Emit(CreatePlaceOrderModel());
 
-        Assert.Contains("            PlaceOrderCore(customer, sku, quantity, discount);\n", output);
+        Assert.Contains("            PlaceOrderCore(@customer, @sku, @quantity, @discount);\n", output);
         Assert.DoesNotContain("return PlaceOrderCore", output);
     }
 
@@ -145,7 +145,7 @@ public class ThrowingGuardEmitterEmitTests
 
         string output = new ThrowingGuardEmitter().Emit(model);
 
-        Assert.Contains("            return GetCore(id);\n", output);
+        Assert.Contains("            return GetCore(@id);\n", output);
     }
 
     [Fact]
