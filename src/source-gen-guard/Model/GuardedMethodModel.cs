@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace SourceGenGuard.Model
 {
@@ -192,6 +193,17 @@ namespace SourceGenGuard.Model
         private readonly ImmutableArray<string> _parameterNames;
         private readonly ImmutableArray<ParameterPassingMode> _parameterModifiers;
         private readonly ImmutableArray<GuardRule> _rules;
+        private readonly ImmutableArray<string> _containingTypeKinds;
+
+        private static readonly HashSet<string> _validContainingTypeKinds = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "class",
+            "struct",
+            "record",
+            "record struct",
+            "interface",
+            "ref struct",
+        };
 
         /// <summary>
         /// Initializes a new model with every parameter passed by value.
@@ -253,12 +265,7 @@ namespace SourceGenGuard.Model
         /// <paramref name="parameterNames"/>, <paramref name="parameterModifiers"/> or <paramref name="rules"/> is <see langword="null"/>.
         /// </exception>
         /// <exception cref="ArgumentException">
-        /// <paramref name="containingTypeName"/> is empty or whitespace; <paramref name="methodSignature"/> is empty,
-        /// whitespace, or has no <c>(</c>; an element of <paramref name="rules"/> is <see langword="null"/>;
-        /// an element of <paramref name="parameterNames"/> is <see langword="null"/>, empty or whitespace; two
-        /// elements of <paramref name="parameterNames"/> are equal (ordinal); a rule's <c>ParameterName</c>
-        /// is not in <paramref name="parameterNames"/>; or <paramref name="parameterModifiers"/> does not have
-        /// the same number of elements as <paramref name="parameterNames"/>.
+        /// As for the overload that takes containing type kinds.
         /// </exception>
         /// <exception cref="ArgumentOutOfRangeException">An element of <paramref name="parameterModifiers"/> is not a defined <see cref="ParameterPassingMode"/> value.</exception>
         public GuardedMethodModel(
@@ -269,6 +276,64 @@ namespace SourceGenGuard.Model
             IReadOnlyList<string> parameterNames,
             IReadOnlyList<ParameterPassingMode> parameterModifiers,
             IReadOnlyList<GuardRule> rules,
+            bool isConstructor = false)
+            : this(
+                @namespace,
+                containingTypeName,
+                methodName,
+                methodSignature,
+                parameterNames,
+                parameterModifiers,
+                rules,
+                DefaultContainingTypeKinds(containingTypeName),
+                isConstructor)
+        {
+        }
+
+        /// <summary>Initializes a new model.</summary>
+        /// <param name="namespace">Containing namespace, or empty for global.</param>
+        /// <param name="containingTypeName">Containing type name including generic arity.</param>
+        /// <param name="methodName">The simple name of the method.</param>
+        /// <param name="methodSignature">Full partial method signature source text, or the private validator signature for constructors.</param>
+        /// <param name="parameterNames">All parameter names in declaration order. Copied on construction.</param>
+        /// <param name="parameterModifiers">
+        /// The passing mode of each parameter, aligned by index with <paramref name="parameterNames"/>. Copied on construction.
+        /// </param>
+        /// <param name="rules">Validation rules for parameters. Copied on construction.</param>
+        /// <param name="containingTypeKinds">
+        /// The declaration keyword of each containing type, outermost first, aligned by index with the
+        /// <c>+</c>-separated segments of <paramref name="containingTypeName"/>. Copied on construction.
+        /// </param>
+        /// <param name="isConstructor">
+        /// <see langword="true"/> when the model describes a <c>[Guarded]</c> constructor. The emitted
+        /// method only validates; it does not forward to a Core method.
+        /// </param>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="namespace"/>, <paramref name="containingTypeName"/>, <paramref name="methodSignature"/>,
+        /// <paramref name="parameterNames"/>, <paramref name="parameterModifiers"/>, <paramref name="rules"/> or
+        /// <paramref name="containingTypeKinds"/> is <see langword="null"/>.
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="containingTypeName"/> is empty or whitespace; <paramref name="methodSignature"/> is empty,
+        /// whitespace, or has no <c>(</c>; an element of <paramref name="rules"/> is <see langword="null"/>;
+        /// an element of <paramref name="parameterNames"/> is <see langword="null"/>, empty or whitespace; two
+        /// elements of <paramref name="parameterNames"/> are equal (ordinal); a rule's <c>ParameterName</c>
+        /// is not in <paramref name="parameterNames"/>; <paramref name="parameterModifiers"/> does not have
+        /// the same number of elements as <paramref name="parameterNames"/>; <paramref name="containingTypeKinds"/>
+        /// does not have one element per <c>+</c>-separated segment of <paramref name="containingTypeName"/>; or an
+        /// element of <paramref name="containingTypeKinds"/> is not one of <c>class</c>, <c>struct</c>, <c>record</c>,
+        /// <c>record struct</c>, <c>interface</c> or <c>ref struct</c>.
+        /// </exception>
+        /// <exception cref="ArgumentOutOfRangeException">An element of <paramref name="parameterModifiers"/> is not a defined <see cref="ParameterPassingMode"/> value.</exception>
+        public GuardedMethodModel(
+            string @namespace,
+            string containingTypeName,
+            string methodName,
+            string methodSignature,
+            IReadOnlyList<string> parameterNames,
+            IReadOnlyList<ParameterPassingMode> parameterModifiers,
+            IReadOnlyList<GuardRule> rules,
+            IReadOnlyList<string> containingTypeKinds,
             bool isConstructor = false)
         {
             if (@namespace is null)
@@ -284,6 +349,29 @@ namespace SourceGenGuard.Model
             if (string.IsNullOrWhiteSpace(containingTypeName))
             {
                 throw new ArgumentException("Containing type name cannot be empty.", nameof(containingTypeName));
+            }
+
+            if (containingTypeKinds is null)
+            {
+                throw new ArgumentNullException(nameof(containingTypeKinds));
+            }
+
+            if (containingTypeKinds.Count != containingTypeName.Split('+').Length)
+            {
+                throw new ArgumentException(
+                    "Containing type kinds must have one entry per segment of containingTypeName.",
+                    nameof(containingTypeKinds));
+            }
+
+            var kindCopy = ImmutableArray.CreateBuilder<string>(containingTypeKinds.Count);
+            foreach (string kind in containingTypeKinds)
+            {
+                if (kind is null || !_validContainingTypeKinds.Contains(kind))
+                {
+                    throw new ArgumentException($"Unknown containing type kind '{kind}'.", nameof(containingTypeKinds));
+                }
+
+                kindCopy.Add(kind);
             }
 
             if (methodSignature is null)
@@ -374,7 +462,18 @@ namespace SourceGenGuard.Model
             _parameterNames = nameCopy.MoveToImmutable();
             _parameterModifiers = modifierCopy.MoveToImmutable();
             _rules = ruleCopy.MoveToImmutable();
+            _containingTypeKinds = kindCopy.MoveToImmutable();
             IsConstructor = isConstructor;
+        }
+
+        private static IReadOnlyList<string> DefaultContainingTypeKinds(string? containingTypeName)
+        {
+            if (containingTypeName is null)
+            {
+                return Array.Empty<string>();
+            }
+
+            return Enumerable.Repeat("class", containingTypeName.Split('+').Length).ToArray();
         }
 
         /// <summary>Gets the containing namespace.</summary>
@@ -382,6 +481,13 @@ namespace SourceGenGuard.Model
 
         /// <summary>Gets the containing type name.</summary>
         public string ContainingTypeName { get; }
+
+        /// <summary>
+        /// Gets the declaration keyword of each containing type, outermost first, aligned by index with the
+        /// <c>+</c>-separated segments of <see cref="ContainingTypeName"/>. Each value is <c>class</c>,
+        /// <c>struct</c>, <c>record</c>, <c>record struct</c>, <c>interface</c> or <c>ref struct</c>.
+        /// </summary>
+        public IReadOnlyList<string> ContainingTypeKinds => _containingTypeKinds;
 
         /// <summary>Gets the simple method name.</summary>
         public string MethodName { get; }
@@ -408,6 +514,11 @@ namespace SourceGenGuard.Model
             if (ReferenceEquals(this, other)) return true;
             if (!string.Equals(Namespace, other.Namespace, StringComparison.Ordinal)) return false;
             if (!string.Equals(ContainingTypeName, other.ContainingTypeName, StringComparison.Ordinal)) return false;
+            if (!SequenceEqual(ContainingTypeKinds, other.ContainingTypeKinds, StringComparer.Ordinal))
+            {
+                return false;
+            }
+
             if (!string.Equals(MethodName, other.MethodName, StringComparison.Ordinal)) return false;
             if (!string.Equals(MethodSignature, other.MethodSignature, StringComparison.Ordinal)) return false;
             if (IsConstructor != other.IsConstructor) return false;
@@ -430,6 +541,13 @@ namespace SourceGenGuard.Model
             {
                 int hash = Namespace?.GetHashCode() ?? 0;
                 hash = HashHelper.Combine(hash, ContainingTypeName?.GetHashCode() ?? 0);
+                if (ContainingTypeKinds is not null)
+                {
+                    for (int i = 0; i < ContainingTypeKinds.Count; i++)
+                    {
+                        hash = HashHelper.Combine(hash, ContainingTypeKinds[i]?.GetHashCode() ?? 0);
+                    }
+                }
                 hash = HashHelper.Combine(hash, MethodName?.GetHashCode() ?? 0);
                 hash = HashHelper.Combine(hash, MethodSignature?.GetHashCode() ?? 0);
                 hash = HashHelper.Combine(hash, IsConstructor.GetHashCode());

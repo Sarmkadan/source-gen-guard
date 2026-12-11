@@ -259,6 +259,44 @@ namespace Containers
             string.Join("\n", errors.Select(d => d.ToString())));
     }
 
+    [Theory]
+    [InlineData(
+        "public partial struct S { [Guarded] public partial void M([Positive] int x); private void MCore(int x) { } }",
+        "partial struct S")]
+    [InlineData(
+        "public partial record R { [Guarded] public partial void M([Positive] int x); private void MCore(int x) { } }",
+        "partial record R")]
+    [InlineData(
+        "public partial record struct RS { [Guarded] public partial void M([Positive] int x); private void MCore(int x) { } }",
+        "partial record struct RS")]
+    [InlineData(
+        "public readonly partial struct RO { [Guarded] public partial void M([Positive] int x); private readonly void MCore(int x) { } }",
+        "partial struct RO")]
+    [InlineData(
+        "public ref partial struct RF { [Guarded] public partial void M([Positive] int x); private void MCore(int x) { } }",
+        "ref partial struct RF")]
+    [InlineData(
+        "public partial class Outer { public partial struct Inner { [Guarded] public partial void M([Positive] int x); private void MCore(int x) { } } }",
+        "partial struct Inner")]
+    public void NonClassContainingType_GeneratesCompilableCode(string typeDeclaration, string expectedDeclaration)
+    {
+        string source = "using SourceGenGuard;\n\nnamespace Demo\n{\n    " + typeDeclaration + "\n}";
+
+        var (output, runResult, _) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardSource = Assert.Single(sources.Where(s => s.HintName != GuardGenerator.AttributesHintName))
+            .SourceText.ToString();
+        Assert.Contains(expectedDeclaration, guardSource);
+    }
+
     [Fact]
     public void NoGuardAttributes_StillGeneratesCoreCall()
     {

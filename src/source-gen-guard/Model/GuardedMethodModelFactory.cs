@@ -145,6 +145,7 @@ namespace SourceGenGuard.Model
                 parameterNames,
                 GetParameterModifiers(parameterList),
                 rules,
+                GetContainingTypeKinds(method.ContainingType),
                 isConstructor);
         }
 
@@ -205,6 +206,49 @@ namespace SourceGenGuard.Model
             }
 
             return string.Join("+", segments);
+        }
+
+        /// <summary>
+        /// Returns the declaration keyword of each type in the containing chain, outermost first, aligned with
+        /// the segments produced by <see cref="BuildContainingTypeName"/>.
+        /// </summary>
+        private static List<string> GetContainingTypeKinds(INamedTypeSymbol containingType)
+        {
+            var kinds = new List<string>();
+            for (INamedTypeSymbol? current = containingType; current is not null; current = current.ContainingType)
+            {
+                kinds.Insert(0, GetTypeKeyword(current));
+            }
+
+            return kinds;
+        }
+
+        /// <summary>
+        /// Maps a type to the keyword that must be repeated on each of its partial declarations.
+        /// </summary>
+        private static string GetTypeKeyword(INamedTypeSymbol type)
+        {
+            if (type.IsRefLikeType)
+            {
+                return "ref struct";
+            }
+
+            if (type.IsRecord)
+            {
+                return type.IsValueType ? "record struct" : "record";
+            }
+
+            switch (type.TypeKind)
+            {
+                case TypeKind.Struct:
+                    return "struct";
+
+                case TypeKind.Interface:
+                    return "interface";
+
+                default:
+                    return "class";
+            }
         }
 
         /// <summary>

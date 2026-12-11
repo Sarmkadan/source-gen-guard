@@ -25,6 +25,38 @@ public class GuardedMethodModelGuardTests
             rules ?? new[] { Rule() });
     }
 
+    // --- containingTypeKinds ---
+
+    [Fact]
+    public void ContainingTypeKinds_CountMismatch_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() => new GuardedMethodModel(
+            "Demo",
+            "Outer+Inner",
+            "PlaceOrder",
+            "public partial void PlaceOrder(int quantity)",
+            new[] { "quantity" },
+            new[] { ParameterPassingMode.ByValue },
+            new[] { Rule() },
+            new[] { "class" }));
+    }
+
+    [Theory]
+    [InlineData("enum")]
+    [InlineData("")]
+    public void ContainingTypeKinds_UnknownKind_ThrowsArgumentException(string kind)
+    {
+        Assert.Throws<ArgumentException>(() => new GuardedMethodModel(
+            "Demo",
+            "OrderService",
+            "PlaceOrder",
+            "public partial void PlaceOrder(int quantity)",
+            new[] { "quantity" },
+            new[] { ParameterPassingMode.ByValue },
+            new[] { Rule() },
+            new[] { kind }));
+    }
+
     // --- parameterModifiers ---
 
     [Fact]

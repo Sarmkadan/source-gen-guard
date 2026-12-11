@@ -210,4 +210,20 @@ public class GuardedMethodModelEqualityTests
 
         Assert.NotEqual(method, constructor);
     }
+
+    // --- ContainingTypeKinds ---
+
+    [Fact]
+    public void Equals_ContainingTypeKindsDiffer_NotEqual()
+    {
+        var asStruct = new GuardedMethodModel(
+            "Demo", "Money", "Add", "public partial void Add(int x)", new[] { "x" },
+            new[] { ParameterPassingMode.ByValue }, Array.Empty<GuardRule>(), new[] { "struct" });
+        var asClass = new GuardedMethodModel(
+            "Demo", "Money", "Add", "public partial void Add(int x)", new[] { "x" },
+            new[] { ParameterPassingMode.ByValue }, Array.Empty<GuardRule>(), new[] { "class" });
+
+        Assert.NotEqual(asStruct, asClass);
+        Assert.NotEqual(asStruct.GetHashCode(), asClass.GetHashCode());
+    }
 }

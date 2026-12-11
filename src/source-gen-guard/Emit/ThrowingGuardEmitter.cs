@@ -76,9 +76,9 @@ namespace SourceGenGuard.Emit
                 level++;
             }
 
-            foreach (string segment in typeSegments)
+            for (int i = 0; i < typeSegments.Length; i++)
             {
-                AppendLine(sb, Indent(level), "partial class " + segment);
+                AppendLine(sb, Indent(level), TypeDeclarationKeyword(model.ContainingTypeKinds[i]) + " " + typeSegments[i]);
                 AppendLine(sb, Indent(level), "{");
                 level++;
             }
@@ -157,6 +157,15 @@ namespace SourceGenGuard.Emit
             }
 
             returnType = rest;
+        }
+
+        /// <summary>
+        /// Returns the declaration keywords for a containing type's partial declaration. Every part must repeat the
+        /// kind (<c>partial struct</c>, <c>partial record</c>, ...), and <c>ref</c> precedes <c>partial</c> in C#.
+        /// </summary>
+        private static string TypeDeclarationKeyword(string kind)
+        {
+            return kind == "ref struct" ? "ref partial struct" : "partial " + kind;
         }
 
         private static string PassingKeyword(ParameterPassingMode mode)
