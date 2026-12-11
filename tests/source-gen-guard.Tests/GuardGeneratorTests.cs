@@ -298,6 +298,41 @@ namespace Containers
     }
 
     [Fact]
+    public void TupleReturnType_GeneratesCompilableCode()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Pairs
+    {
+        [Guarded]
+        public partial (int a, string b) Get([NotEmpty] string key);
+
+        private (int a, string b) GetCore(string key) => (1, key);
+    }
+}";
+
+        var (output, runResult, generatorDiagnostics) = GeneratorTestHelper.Run(source);
+        var sources = runResult.Results[0].GeneratedSources;
+
+        Assert.Empty(generatorDiagnostics);
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        var guardSource = Assert.Single(sources.Where(s => s.HintName != GuardGenerator.AttributesHintName))
+            .SourceText.ToString();
+        Assert.Contains("public partial (int a, string b) Get(", guardSource);
+        Assert.Contains("return GetCore(@key);", guardSource);
+    }
+
+    [Fact]
     public void NoGuardAttributes_StillGeneratesCoreCall()
     {
         const string source = @"

@@ -35,7 +35,7 @@ namespace SourceGenGuard.Emit
                 throw new ArgumentNullException(nameof(model));
             }
 
-            string methodName = ParseMethodName(model.MethodSignature);
+            SignatureParser.Split(model.MethodSignature, out _, out string methodName);
             string qualifiedName = string.IsNullOrEmpty(model.Namespace)
                 ? model.ContainingTypeName + "." + methodName
                 : model.Namespace + "." + model.ContainingTypeName + "." + methodName;
@@ -51,42 +51,6 @@ namespace SourceGenGuard.Emit
 
             return baseName + suffix;
         }
-
-        /// <summary>
-        /// Extracts the simple method name: the identifier before the first <c>(</c>, without a type parameter list.
-        /// </summary>
-        private static string ParseMethodName(string signature)
-        {
-            int paren = signature.IndexOf('(');
-            string head = (paren < 0 ? signature : signature.Substring(0, paren)).TrimEnd();
-
-            if (head.EndsWith(">", StringComparison.Ordinal))
-            {
-                int depth = 0;
-                for (int i = head.Length - 1; i >= 0; i--)
-                {
-                    if (head[i] == '>')
-                    {
-                        depth++;
-                    }
-                    else if (head[i] == '<' && --depth == 0)
-                    {
-                        head = head.Substring(0, i).TrimEnd();
-                        break;
-                    }
-                }
-            }
-
-            int start = head.Length;
-            while (start > 0 && IsIdentifierChar(head[start - 1]))
-            {
-                start--;
-            }
-
-            return head.Substring(start);
-        }
-
-        private static bool IsIdentifierChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '@';
 
         /// <summary>
         /// Replaces characters that are not allowed in hint names: <c>+</c> becomes <c>.</c>,

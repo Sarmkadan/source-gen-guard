@@ -55,7 +55,7 @@ namespace SourceGenGuard.Emit
             if (model is null)
                 throw new ArgumentNullException(nameof(model));
 
-            ParseSignature(model.MethodSignature, out string returnType, out string methodName);
+            SignatureParser.Split(model.MethodSignature, out string returnType, out string methodName);
 
             // Names are stored without '@'; prefixing them keeps keyword identifiers (e.g. @class) valid.
             // The passing keyword must match the Core method's parameter, or the call fails to compile (CS1620).
@@ -117,55 +117,6 @@ namespace SourceGenGuard.Emit
         }
 
         /// <summary>
-        /// Splits a partial method signature such as <c>public partial int Foo&lt;T&gt;(T x)</c>
-        /// into its return type (<c>int</c>) and simple method name (<c>Foo</c>).
-        /// </summary>
-        private static void ParseSignature(string signature, out string returnType, out string methodName)
-        {
-            int paren = signature.IndexOf('(');
-            if (paren < 0)
-                throw new ArgumentException("Method signature must contain a parameter list.", nameof(signature));
-
-            // Walk back from '(' over an optional type-parameter list, then read the identifier.
-            int end = SkipWhitespaceBackward(signature, paren);
-            if (end > 0 && signature[end - 1] == '>')
-            {
-                int depth = 0;
-                for (int i = end - 1; i >= 0; i--)
-                {
-                    if (signature[i] == '>')
-                    {
-                        depth++;
-                    }
-                    else if (signature[i] == '<' && --depth == 0)
-                    {
-                        end = SkipWhitespaceBackward(signature, i);
-                        break;
-                    }
-                }
-            }
-
-            int start = end;
-            while (start > 0 && (char.IsLetterOrDigit(signature[start - 1]) || signature[start - 1] == '_'))
-                start--;
-
-            if (start == end)
-                throw new ArgumentException("Method signature must contain a method name before the parameter list.", nameof(signature));
-
-            methodName = signature.Substring(start, end - start);
-
-            // Drop leading modifiers; whatever remains before the name is the return type.
-            string rest = signature.Substring(0, start).Trim();
-            int space;
-            while ((space = rest.IndexOf(' ')) > 0 && IsModifier(rest.Substring(0, space)))
-            {
-                rest = rest.Substring(space + 1).TrimStart();
-            }
-
-            returnType = rest;
-        }
-
-        /// <summary>
         /// Returns the declaration keywords for a containing type's partial declaration. Every part must repeat the
         /// kind (<c>partial struct</c>, <c>partial record</c>, ...), and <c>ref</c> precedes <c>partial</c> in C#.
         /// </summary>
@@ -192,39 +143,6 @@ namespace SourceGenGuard.Emit
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown parameter passing mode.");
-            }
-        }
-
-        private static int SkipWhitespaceBackward(string text, int index)
-        {
-            while (index > 0 && char.IsWhiteSpace(text[index - 1]))
-                index--;
-            return index;
-        }
-
-        private static bool IsModifier(string word)
-        {
-            switch (word)
-            {
-                case "public":
-                case "private":
-                case "protected":
-                case "internal":
-                case "static":
-                case "partial":
-                case "virtual":
-                case "override":
-                case "abstract":
-                case "sealed":
-                case "extern":
-                case "readonly":
-                case "unsafe":
-                case "new":
-                case "async":
-                    return true;
-
-                default:
-                    return false;
             }
         }
 
