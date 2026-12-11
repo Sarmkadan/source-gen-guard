@@ -21,13 +21,13 @@ namespace SourceGenGuard
     }
 
     /// <summary>
-    /// Requires the annotated <see cref="string"/> parameter to be non-null and non-empty
-    /// (optionally non-whitespace).
+    /// Requires the annotated <see cref="string"/> parameter to be non-null and non-empty.
+    /// Whitespace-only strings are rejected too, unless <c>AllowWhitespace</c> is <c>true</c>.
     /// </summary>
     [AttributeUsage(AttributeTargets.Parameter, Inherited = false)]
     public sealed class NotEmptyAttribute : Attribute
     {
-        /// <summary>Gets a value indicating whether whitespace-only strings are also rejected.</summary>
+        /// <summary>When true, whitespace-only strings are accepted; by default (false) null, empty and whitespace-only strings are rejected.</summary>
         public bool AllowWhitespace { get; set; }
     }
 

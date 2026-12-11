@@ -654,4 +654,70 @@ namespace Demo
             .SourceText.ToString();
         Assert.Contains("return ref AtCore(@i);", guardSource);
     }
+
+    [Fact]
+    public void NotEmpty_AttributeDocs_DescribeWhitespaceContract()
+    {
+        Assert.Contains("whitespace-only strings are accepted", AttributeSource.Text);
+    }
+
+    [Theory]
+    [InlineData("A", "  ", typeof(ArgumentException))]
+    [InlineData("A", "", typeof(ArgumentException))]
+    [InlineData("A", "x", null)]
+    [InlineData("B", "  ", null)]
+    [InlineData("B", "", typeof(ArgumentException))]
+    [InlineData("B", null, typeof(ArgumentException))]
+    public void NotEmpty_Runtime_MatchesDocumentedContract(string methodName, string? input, Type? expectedException)
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class NotEmptyContract
+    {
+        [Guarded]
+        public partial void A([NotEmpty] string s);
+
+        private void ACore(string s) { }
+
+        [Guarded]
+        public partial void B([NotEmpty(AllowWhitespace = true)] string s);
+
+        private void BCore(string s) { }
+    }
+}";
+
+        var (output, _, _) = GeneratorTestHelper.Run(source);
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        using var ms = new MemoryStream();
+        var emitResult = output.Emit(ms);
+        Assert.True(emitResult.Success,
+            "Emit failed:\n" + string.Join("\n", emitResult.Diagnostics.Select(d => d.ToString())));
+
+        ms.Seek(0, SeekOrigin.Begin);
+        var assembly = Assembly.Load(ms.ToArray());
+        var type = assembly.GetType("Demo.NotEmptyContract");
+        Assert.NotNull(type);
+        var instance = Activator.CreateInstance(type!);
+        var method = type!.GetMethod(methodName);
+        Assert.NotNull(method);
+
+        if (expectedException is null)
+        {
+            method!.Invoke(instance, new object?[] { input });
+            return;
+        }
+
+        var ex = Assert.Throws<TargetInvocationException>(() =>
+            method!.Invoke(instance, new object?[] { input }));
+        Assert.IsType(expectedException, ex.InnerException);
+    }
 }
