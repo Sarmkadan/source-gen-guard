@@ -161,6 +161,20 @@ namespace Demo
         AssertReportedAt(diagnostic, source, "public Account(", "Account");
     }
 
+    [Fact]
+    public void SGG0005_RangeWithNaNBound_ReportsError()
+    {
+        string source = GuardedMethodSource("public partial void Foo([Range(double.NaN, 5)] double x);");
+
+        var (_, _, diagnostics) = GeneratorTestHelper.Run(source);
+
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal(GuardDiagnostics.RangeBoundNotANumber.Id, diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal("[Range] on parameter 'x' has a NaN bound; the range cannot be checked", diagnostic.GetMessage());
+        AssertReportedAt(diagnostic, source, "public partial void Foo(", "Range(double.NaN, 5)");
+    }
+
     /// <summary>
     /// Wraps a single <c>[Guarded]</c> method declaration in a partial class inside namespace <c>Demo</c>.
     /// </summary>

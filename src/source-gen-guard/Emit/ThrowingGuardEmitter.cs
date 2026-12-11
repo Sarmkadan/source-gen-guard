@@ -11,6 +11,10 @@ namespace SourceGenGuard.Emit
     /// </summary>
     public sealed class ThrowingGuardEmitter : IGuardEmitter
     {
+        // Must match the literals GuardRuleFactory writes for infinite Range bounds.
+        private const string _positiveInfinityLiteral = "double.PositiveInfinity";
+        private const string _negativeInfinityLiteral = "double.NegativeInfinity";
+
         private readonly string _coreMethodSuffix;
 
         /// <summary>
@@ -318,9 +322,45 @@ namespace SourceGenGuard.Emit
                 throw new ArgumentException("Range rule requires exactly two arguments (min, max).", nameof(rule));
 
             string p = "@" + rule.ParameterName;
-            string min = FormatBound(rule.Arguments[0], rule.ParameterType);
-            string max = FormatBound(rule.Arguments[1], rule.ParameterType);
-            return "if (" + p + " < " + min + " || " + p + " > " + max + ") throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be between " + rule.Arguments[0] + " and " + rule.Arguments[1] + " (inclusive).\");";
+            string minLiteral = rule.Arguments[0];
+            string maxLiteral = rule.Arguments[1];
+            bool hasMin = !IsInfiniteBound(minLiteral);
+            bool hasMax = !IsInfiniteBound(maxLiteral);
+            if (!hasMin && !hasMax)
+                throw new ArgumentException("Range rule requires at least one finite bound.", nameof(rule));
+
+            // An infinite bound constrains nothing, so its half of the comparison is omitted.
+            string lowerCheck = p + " < " + FormatBound(minLiteral, rule.ParameterType);
+            string upperCheck = p + " > " + FormatBound(maxLiteral, rule.ParameterType);
+            string condition = hasMin
+                ? (hasMax ? lowerCheck + " || " + upperCheck : lowerCheck)
+                : upperCheck;
+
+            return "if (" + condition + ") throw new global::System.ArgumentOutOfRangeException(nameof(" + p + "), " + p + ", \"Value must be between " + DescribeBound(minLiteral) + " and " + DescribeBound(maxLiteral) + " (inclusive).\");";
+        }
+
+        private static bool IsInfiniteBound(string literal)
+        {
+            return literal == _positiveInfinityLiteral || literal == _negativeInfinityLiteral;
+        }
+
+        /// <summary>
+        /// Renders a bound for the exception message. Infinite bounds are shown as plain <c>Infinity</c>
+        /// rather than as the C# expression that is pasted into the guard.
+        /// </summary>
+        private static string DescribeBound(string literal)
+        {
+            switch (literal)
+            {
+                case _positiveInfinityLiteral:
+                    return "Infinity";
+
+                case _negativeInfinityLiteral:
+                    return "-Infinity";
+
+                default:
+                    return literal;
+            }
         }
 
         private static string FormatBound(string literal, string parameterType)

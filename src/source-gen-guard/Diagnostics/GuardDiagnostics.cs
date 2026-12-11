@@ -44,5 +44,14 @@ namespace SourceGenGuard.Diagnostics
             category: Category,
             defaultSeverity: DiagnosticSeverity.Error,
             isEnabledByDefault: true);
+
+        /// <summary>SGG0005: a [Range] bound is NaN, so the range cannot be checked and the rule is skipped.</summary>
+        public static readonly DiagnosticDescriptor RangeBoundNotANumber = new DiagnosticDescriptor(
+            id: "SGG0005",
+            title: "Range bound is not a number",
+            messageFormat: "[Range] on parameter '{0}' has a NaN bound; the range cannot be checked",
+            category: Category,
+            defaultSeverity: DiagnosticSeverity.Error,
+            isEnabledByDefault: true);
     }
 }

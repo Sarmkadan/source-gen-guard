@@ -14,6 +14,9 @@ namespace SourceGenGuard.Model
     /// </summary>
     internal static class GuardRuleFactory
     {
+        private const string _positiveInfinityLiteral = "double.PositiveInfinity";
+        private const string _negativeInfinityLiteral = "double.NegativeInfinity";
+
         /// <summary>
         /// Creates one rule per recognized guard attribute on <paramref name="parameter"/>, in attribute order.
         /// Attributes whose kind does not apply to the parameter type, and any guard attribute on an <c>out</c>
@@ -60,6 +63,15 @@ namespace SourceGenGuard.Model
                     continue;
                 }
 
+                if (kind == GuardKind.Range && HasNaNBound(attribute))
+                {
+                    reportDiagnostic(Diagnostic.Create(
+                        GuardDiagnostics.RangeBoundNotANumber,
+                        GetLocation(attribute),
+                        parameter.Name));
+                    continue;
+                }
+
                 if (TryBuildArguments(kind, attribute, out ImmutableArray<string> arguments))
                 {
                     rules.Add(new GuardRule(parameter.Name, parameterType, kind, arguments));
@@ -95,10 +107,29 @@ namespace SourceGenGuard.Model
             }
         }
 
+        private static bool IsInfiniteLiteral(string literal)
+        {
+            return literal == _positiveInfinityLiteral || literal == _negativeInfinityLiteral;
+        }
+
+        private static bool HasNaNBound(AttributeData attribute)
+        {
+            foreach (TypedConstant ctorArg in attribute.ConstructorArguments)
+            {
+                if (ctorArg.Value is double d && double.IsNaN(d))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Renders the attribute arguments as source literals. Returns <see langword="false"/> when an
         /// argument has no constant value (for example, when the attribute has errors), so the rule is skipped
-        /// instead of generating code from a placeholder value.
+        /// instead of generating code from a placeholder value. A range whose two bounds are both infinite
+        /// checks nothing, so it is skipped as well.
         /// </summary>
         private static bool TryBuildArguments(GuardKind kind, AttributeData attribute, out ImmutableArray<string> arguments)
         {
@@ -135,6 +166,12 @@ namespace SourceGenGuard.Model
 
                         builder.Add(literal);
                     }
+
+                    if (IsInfiniteLiteral(builder[0]) && IsInfiniteLiteral(builder[1]))
+                    {
+                        arguments = default;
+                        return false;
+                    }
                     break;
             }
 
@@ -144,9 +181,25 @@ namespace SourceGenGuard.Model
 
         private static string? FormatValue(object? value)
         {
-            // "R" yields the shortest string that round-trips to the same double.
             if (value is double d)
             {
+                // Infinity has no numeric literal; the C# constants are valid in every consumer.
+                if (double.IsNaN(d))
+                {
+                    return null;
+                }
+
+                if (double.IsPositiveInfinity(d))
+                {
+                    return _positiveInfinityLiteral;
+                }
+
+                if (double.IsNegativeInfinity(d))
+                {
+                    return _negativeInfinityLiteral;
+                }
+
+                // "R" yields the shortest string that round-trips to the same double.
                 return d.ToString("R", CultureInfo.InvariantCulture);
             }
 

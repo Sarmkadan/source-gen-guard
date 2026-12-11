@@ -103,6 +103,38 @@ public class ThrowingGuardEmitterRuleTests
         Assert.DoesNotContain("(double)", result);
     }
 
+    [Fact]
+    public void Range_PositiveInfinityUpperBound_OmitsUpperCheck()
+    {
+        var rule = new GuardRule("x", "double", GuardKind.Range, new[] { "0", "double.PositiveInfinity" });
+
+        string result = _emitter.EmitRule(rule);
+
+        Assert.Equal(
+            "if (@x < 0) throw new global::System.ArgumentOutOfRangeException(nameof(@x), @x, \"Value must be between 0 and Infinity (inclusive).\");",
+            result);
+    }
+
+    [Fact]
+    public void Range_NegativeInfinityLowerBound_OmitsLowerCheck()
+    {
+        var rule = new GuardRule("x", "double", GuardKind.Range, new[] { "double.NegativeInfinity", "0" });
+
+        string result = _emitter.EmitRule(rule);
+
+        Assert.Equal(
+            "if (@x > 0) throw new global::System.ArgumentOutOfRangeException(nameof(@x), @x, \"Value must be between -Infinity and 0 (inclusive).\");",
+            result);
+    }
+
+    [Fact]
+    public void Range_BothBoundsInfinite_IsRejected()
+    {
+        var rule = new GuardRule("x", "double", GuardKind.Range, new[] { "double.NegativeInfinity", "double.PositiveInfinity" });
+
+        Assert.Throws<ArgumentException>(() => _emitter.EmitRule(rule));
+    }
+
     // --- Positive ---
 
     [Fact]

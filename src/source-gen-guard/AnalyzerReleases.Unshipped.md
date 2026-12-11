@@ -9,3 +9,4 @@ SGG0001 | SourceGenGuard | Error | Guarded method must be partial
 SGG0002 | SourceGenGuard | Error | Guard attribute incompatible with parameter type
 SGG0003 | SourceGenGuard | Warning | Guard attribute has no effect
 SGG0004 | SourceGenGuard | Error | Guarded constructor must have a block body
+SGG0005 | SourceGenGuard | Error | Range bound is not a number

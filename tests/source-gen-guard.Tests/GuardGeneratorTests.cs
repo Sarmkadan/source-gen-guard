@@ -370,6 +370,53 @@ namespace Demo
     }
 
     [Fact]
+    public void Range_InfiniteBound_Compiles()
+    {
+        const string source = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public partial class Limiter
+    {
+        [Guarded]
+        public partial void Apply([Range(0, double.PositiveInfinity)] double x);
+
+        private void ApplyCore(double x) { }
+    }
+}";
+
+        var (output, _, _) = GeneratorTestHelper.Run(source);
+
+        var errors = output.GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Expected zero Error diagnostics but got:\n" +
+            string.Join("\n", errors.Select(d => d.ToString())));
+
+        using var ms = new MemoryStream();
+        var emitResult = output.Emit(ms);
+        Assert.True(emitResult.Success,
+            "Emit failed:\n" + string.Join("\n", emitResult.Diagnostics.Select(d => d.ToString())));
+
+        ms.Seek(0, SeekOrigin.Begin);
+        var assembly = Assembly.Load(ms.ToArray());
+        var type = assembly.GetType("Demo.Limiter");
+        Assert.NotNull(type);
+        var instance = Activator.CreateInstance(type!);
+        var method = type!.GetMethod("Apply");
+        Assert.NotNull(method);
+
+        // Large finite values are within [0, +inf) and must pass.
+        method!.Invoke(instance, new object?[] { 1e300 });
+
+        var ex = Assert.Throws<TargetInvocationException>(() =>
+            method.Invoke(instance, new object?[] { -1.0 }));
+        Assert.IsType<ArgumentOutOfRangeException>(ex.InnerException);
+    }
+
+    [Fact]
     public void Constructor_GeneratesPrivateValidateArguments_WithoutCoreCall()
     {
         const string source = @"
