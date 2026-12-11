@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -138,7 +139,7 @@ namespace SourceGenGuard
                     continue;
 
                 spc.ReportDiagnostic(
-                    Diagnostic.Create(info.Descriptor, info.Location, (object[])info.MessageArgs));
+                    Diagnostic.Create(info.Descriptor, info.Location, (object[])info.MessageArgs.ToArray()));
             }
         }
 

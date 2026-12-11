@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Immutable;
+using System.Linq;
 using Microsoft.CodeAnalysis;
+using SourceGenGuard.Model;
 
 namespace SourceGenGuard.Diagnostics
 {
@@ -17,7 +20,7 @@ namespace SourceGenGuard.Diagnostics
         {
             Descriptor = descriptor;
             Location = location;
-            MessageArgs = messageArgs;
+            MessageArgs = ImmutableArray.CreateRange(messageArgs);
         }
 
         /// <summary>Gets the diagnostic descriptor.</summary>
@@ -27,7 +30,7 @@ namespace SourceGenGuard.Diagnostics
         public Location Location { get; }
 
         /// <summary>Gets the message format arguments.</summary>
-        public string[] MessageArgs { get; }
+        public ImmutableArray<string> MessageArgs { get; }
 
         /// <inheritdoc />
         public bool Equals(DiagnosticInfo? other)
@@ -35,7 +38,8 @@ namespace SourceGenGuard.Diagnostics
             if (other is null) return false;
             if (ReferenceEquals(this, other)) return true;
             return Descriptor.Id == other.Descriptor.Id
-                && Location == other.Location;
+                && Location == other.Location
+                && MessageArgs.SequenceEqual(other.MessageArgs, StringComparer.Ordinal);
         }
 
         /// <inheritdoc />
@@ -44,10 +48,13 @@ namespace SourceGenGuard.Diagnostics
         /// <inheritdoc />
         public override int GetHashCode()
         {
-            unchecked
+            var hash = HashHelper.Combine(Descriptor.Id.GetHashCode(), Location.GetHashCode());
+            foreach (var arg in MessageArgs)
             {
-                return (Descriptor.Id.GetHashCode() * 397) ^ Location.GetHashCode();
+                hash = HashHelper.Combine(hash, arg?.GetHashCode() ?? 0);
             }
+
+            return hash;
         }
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
+using SourceGenGuard.Diagnostics;
 using SourceGenGuard.Model;
 
 namespace SourceGenGuard.Tests;
@@ -110,6 +111,35 @@ namespace Demo
 
         var reasons = second.Results[0].TrackedSteps[_guardedMethodStep].SelectMany(s => s.Outputs).Select(o => o.Reason).ToList();
         Assert.Contains(IncrementalStepRunReason.Modified, reasons);
+    }
+
+    [Fact]
+    public void OrphanParameterRenamed_ReportsNewNameInDiagnostic()
+    {
+        // SGG0003 is cached through DiagnosticInfo; a same-length rename must not keep the old name.
+        const string orphanSource = @"
+using SourceGenGuard;
+
+namespace Demo
+{
+    public class Service
+    {
+        public void Save([NotNull] string abc) { }
+    }
+}";
+        var baseCompilation = GeneratorTestHelper.CreateCompilation(orphanSource);
+        var first = GeneratorTestHelper.RunWithDriver(baseCompilation, trackSteps: true);
+
+        var renamed = baseCompilation.ReplaceSyntaxTree(
+            baseCompilation.SyntaxTrees.Single(),
+            GeneratorTestHelper.ParseTree(orphanSource.Replace("string abc)", "string xyz)")));
+
+        var second = first.Driver.RunGenerators(renamed).GetRunResult();
+
+        var diagnostic = Assert.Single(second.Results[0].Diagnostics);
+        Assert.Equal(GuardDiagnostics.GuardWithoutGuardedMethod.Id, diagnostic.Id);
+        Assert.Contains("xyz", diagnostic.GetMessage());
+        Assert.DoesNotContain("abc", diagnostic.GetMessage());
     }
 
     [Theory]
