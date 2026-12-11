@@ -43,6 +43,9 @@
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="$(OutputPath)/$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="build/SourceGenGuard.props" Pack="true" PackagePath="build" />
+    <None Include="build/SourceGenGuard.targets" Pack="true" PackagePath="build" />
+    <None Include="build/SourceGenGuard.props" Pack="true" PackagePath="buildTransitive" />
+    <None Include="build/SourceGenGuard.targets" Pack="true" PackagePath="buildTransitive" />
   </ItemGroup>
 
 </Project>

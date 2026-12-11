@@ -1,0 +1,8 @@
+<Project>
+
+  <!-- Targets run after the project body, so SourceGenGuard_EmitAttributes is already set when this is evaluated. -->
+  <PropertyGroup Condition="'$(SourceGenGuard_EmitAttributes)' == 'false' And !$(DefineConstants.Contains('SOURCEGENGUARD_EXCLUDE_ATTRIBUTES'))">
+    <DefineConstants>$(DefineConstants);SOURCEGENGUARD_EXCLUDE_ATTRIBUTES</DefineConstants>
+  </PropertyGroup>
+
+</Project>

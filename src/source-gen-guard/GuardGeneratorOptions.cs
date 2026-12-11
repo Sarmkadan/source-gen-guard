@@ -28,9 +28,10 @@ namespace SourceGenGuard
         /// Initializes a new instance of the <see cref="GuardGeneratorOptions"/> class.
         /// </summary>
         /// <param name="emitAttributes">
-        /// Whether the guard attributes are expected to be emitted into the consumer compilation.
-        /// The generator does not act on this value: the post-init output cannot depend on options, so
-        /// consumers who ship their own copy of the attributes must define <c>SOURCEGENGUARD_EXCLUDE_ATTRIBUTES</c>.
+        /// Whether the guard attributes are expected to be embedded into the consumer compilation.
+        /// The generator does not act on this value: the post-init output cannot depend on options. The
+        /// <c>build/SourceGenGuard.targets</c> file maps <c>SourceGenGuard_EmitAttributes=false</c> to the
+        /// <c>SOURCEGENGUARD_EXCLUDE_ATTRIBUTES</c> define, which removes the attributes from the compilation.
         /// </param>
         /// <param name="coreMethodSuffix">
         /// The suffix appended to the method name for the delegated call to the core implementation.
@@ -43,7 +44,8 @@ namespace SourceGenGuard
 
         /// <summary>
         /// Gets a value indicating whether the guard attributes should be emitted.
-        /// Informational: the attribute source is gated by the <c>SOURCEGENGUARD_EXCLUDE_ATTRIBUTES</c> define instead.
+        /// Informational only: the generator output does not change with it. Setting <c>SourceGenGuard_EmitAttributes</c>
+        /// to <c>false</c> defines <c>SOURCEGENGUARD_EXCLUDE_ATTRIBUTES</c> through <c>build/SourceGenGuard.targets</c>.
         /// </summary>
         public bool EmitAttributes { get; }
 

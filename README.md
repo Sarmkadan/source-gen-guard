@@ -196,7 +196,7 @@ Set these in the consuming project. They reach the generator through `build/Sour
 <PropertyGroup>
   <!-- Optional. Default: Core. Generated methods forward to {Method}Impl(...) with this value. -->
   <SourceGenGuard_CoreMethodSuffix>Impl</SourceGenGuard_CoreMethodSuffix>
-  <!-- Optional. Default: true. Informational only, see the table. -->
+  <!-- Optional. Default: true. Set to false to stop embedding the attributes, see below. -->
   <SourceGenGuard_EmitAttributes>true</SourceGenGuard_EmitAttributes>
 </PropertyGroup>
 ```
@@ -204,11 +204,13 @@ Set these in the consuming project. They reach the generator through `build/Sour
 | Property | Default | Meaning |
 |---|---|---|
 | `SourceGenGuard_CoreMethodSuffix` | `Core` | Suffix of the core method that a generated method forwards to, as `{Method}{suffix}(...)`. Must match `^[A-Za-z_][A-Za-z0-9_]*$`. Invalid values (after trimming) silently fall back to `Core`. |
-| `SourceGenGuard_EmitAttributes` | `true` | Informational only. The generator reads it but does not change its output, so setting it to `false` does not remove the attributes. Use the define below instead. |
+| `SourceGenGuard_EmitAttributes` | `true` | Set to `false` to stop embedding the attributes into the compilation. `build/SourceGenGuard.targets` then appends `SOURCEGENGUARD_EXCLUDE_ATTRIBUTES` to `DefineConstants`. The generator output itself does not change. |
 
 ### Excluding the embedded attributes
 
-The attributes are embedded into each consumer compilation as `internal sealed` classes, wrapped in `#if !SOURCEGENGUARD_EXCLUDE_ATTRIBUTES`. To supply your own declarations, define the symbol. Keep `$(DefineConstants)` so the default constants stay defined:
+The attributes are embedded into each consumer compilation as `internal sealed` classes, wrapped in `#if !SOURCEGENGUARD_EXCLUDE_ATTRIBUTES`. Setting `SourceGenGuard_EmitAttributes` to `false` defines the symbol for you. This is the way to share the attributes between projects, for example through `InternalsVisibleTo`, without CS0436 conflicts.
+
+You can also define the symbol directly. Keep `$(DefineConstants)` so the default constants stay defined:
 
 ```xml
 <PropertyGroup>
@@ -216,7 +218,7 @@ The attributes are embedded into each consumer compilation as `internal sealed` 
 </PropertyGroup>
 ```
 
-Your declarations must then provide `GuardedAttribute`, `NotNullAttribute`, `NotEmptyAttribute` (with an `AllowWhitespace` property), `RangeAttribute` (a `double min, double max` constructor), and `PositiveAttribute`, all in the `SourceGenGuard` namespace. Without them the build fails with CS0246.
+When the attributes are excluded, your declarations must provide `GuardedAttribute`, `NotNullAttribute`, `NotEmptyAttribute` (with an `AllowWhitespace` property), `RangeAttribute` (a `double min, double max` constructor), and `PositiveAttribute`, all in the `SourceGenGuard` namespace. Without them the build fails with CS0246.
 
 ## API overview
 
